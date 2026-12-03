@@ -1,5 +1,5 @@
-import { BODY_LENGTH_METERS, sampleableSpans, simulate, skillApplicable } from '@uma-race-sim/engine';
-import type { Course, Region, RunnerConfig } from '@uma-race-sim/engine';
+import { activationRegions, BODY_LENGTH_METERS, simulate, skillApplicable } from '@uma-race-sim/engine';
+import type { Course, Region, RunnerConfig, SimResult, SkillConfig } from '@uma-race-sim/engine';
 
 /** 区段随机类技能的期望位置采样数(在满足区段全长上均匀取点;用于逐位置明细) */
 export const POSITION_SAMPLES = 7;
@@ -41,13 +41,12 @@ export interface AblationRow {
   /** 规则取位口径的马身收益 = 米差 / 2.5(供对照) */
   readonly deltaBody: number;
   /**
-   * 区段随机类技能(randomPosition)的逐位置收益明细(固定其余技能规则发动,对照用)。
-   * null/缺省 = 未采样(非随机位置、点条件/动态条件不可枚举)。
+   * 区段随机技能的逐位置收益明细，其他技能使用参考规则或手动设置。
+   * 缺省表示没有对本技能的位置取样。
    */
   readonly positionSamples?: readonly PositionSample[];
   /**
-   * 期望马身(联合蒙特卡洛):该技能与其余随机技能的发动位置联合随机时,
-   * 去掉它的完赛时间差期望(拉丁超立方确定性抽样,可复现)。
+   * 所有采样位置联合变化时，去掉本技能效果的平均马身收益。
    */
   readonly expectedBody?: number;
   /** 各抽样组下该技能边际收益的 [min, max](环境波动区间) */
@@ -107,7 +106,7 @@ export interface AblationReport {
 }
 
 /** 在满足区段全长上均匀取 K 个采样点(按区段长度加权;第 i 点取 (i+0.5)/K 分位) */
-function samplePositions(spans: readonly Region[], k: number): number[] {
+export function samplePositions(spans: readonly Region[], k: number): number[] {
   const total = spans.reduce((a, s) => a + (s[1] - s[0]), 0);
   const out: number[] = [];
   for (let i = 0; i < k; i++) {
@@ -135,6 +134,22 @@ function quantileToMeter(spans: readonly Region[], u: number): number {
   return spans[spans.length - 1]![1];
 }
 
+/** 赛道上的候选发动位置。末脚与时间门槛使用参考轨迹，并在每次采样模拟中重新判定。 */
+export function samplingSpans(skill: SkillConfig, course: Course, reference: SimResult): readonly Region[] {
+  if (!skill.randomPosition) return [];
+  const condition = skill.condition;
+  let earliest = 0;
+  if (condition.kind === 'lastSpurt' || ('spurt' in condition && condition.spurt === true)) {
+    earliest = reference.spurtStartMeter ?? course.distance;
+  } else if (condition.kind === 'elapsedSec') {
+    const frame = reference.t.findIndex(time => time >= condition.seconds);
+    earliest = frame < 0 || condition.base !== 'start' ? course.distance : reference.x[frame]!;
+  }
+  return activationRegions(condition, course)
+    .map(([start, end]): Region => [Math.max(start, earliest), Math.min(end, course.distance)])
+    .filter(([start, end]) => end > start);
+}
+
 /**
  * leave-one-out 消融:对每个技能跑一次"去掉它"的模拟。
  * 注意不能用增量法(逐个累加):技能间存在位置/体力耦合,消融法才能如实度量单项贡献。
@@ -151,32 +166,32 @@ function quantileToMeter(spans: readonly Region[], u: number): number {
  * 2. 联合蒙特卡洛期望(方案二):所有随机位置技能的发动位置联合拉丁超立方抽样
  *    (确定性、可复现),每组下跑全技能与逐技能 leave-one-out——
  *    Σ 单项与实测总收益的期望口径均来自联合随机环境,含技能间随机耦合。
- * 名次类条件(order_rate 等,发动依赖名次状态)不可枚举,维持规则取位。
+ * 仅有临场条件的技能沿用规则取位，随其他随机技能一起计算联动。
  */
-export function ablate(course: Course, runner: RunnerConfig): AblationReport {
-  const full = simulate(course, runner);
-  const none = simulate(course, { ...runner, skills: [] });
+export function ablate(course: Course, runner: RunnerConfig, manualPositions?: ReadonlyMap<string, number>): AblationReport {
+  const full = simulate(course, runner, { manualPositions });
+  const none = simulate(course, { ...runner, skills: [] }, { recordTrajectory: false });
   // 马身差换算基准 = 末脚(冲刺)目标速度(614tools 口径)
   const endV = full.spurtTargetSpeed;
 
-  // 随机位置技能及其满足区段(联合 MC 的抽样域);仅统计规则下确实会发动的技能
-  // (装配限制不满足时该技能整场不发动,采样无意义)
-  const firedIds = new Set(full.activations.map(a => a.skillId));
-  const mcSkills = runner.skills
-    .map(s => ({ skill: s, spans: s.randomPosition === true ? sampleableSpans(s.condition, course) : null }))
-    .filter((e): e is { skill: (typeof runner.skills)[number]; spans: readonly Region[] } => e.spans !== null && firedIds.has(e.skill.id));
+  const applicableSkills = runner.skills.filter(s => s.precision !== 'unsupported' && skillApplicable(s, course, runner));
+  const sampledSpans = new Map(applicableSkills
+    .filter(s => !manualPositions?.has(s.id))
+    .map(s => [s.id, samplingSpans(s, course, full)] as const)
+    .filter(([, spans]) => spans.length > 0));
   const mcDraws =
-    mcSkills.length > 0 ? Math.max(MC_DRAWS_MIN, Math.min(MC_DRAWS_MAX, Math.round(240 / (mcSkills.length + 1)))) : undefined;
+    sampledSpans.size > 0 ? Math.max(MC_DRAWS_MIN, Math.min(MC_DRAWS_MAX, Math.round(240 / (applicableSkills.length + 1)))) : undefined;
 
   // 联合抽样表:第 d 组、第 i 个随机技能 → 发动位置(拉丁超立方:每组每技能各占一个分层)
   const drawTable: Array<Map<string, number>> = [];
   if (mcDraws !== undefined) {
+    const entries = [...sampledSpans];
     for (let d = 0; d < mcDraws; d++) {
       const map = new Map<string, number>();
-      mcSkills.forEach((e, i) => {
+      entries.forEach(([id, spans], i) => {
         const phi = ((i + 1) * 0.6180339887498949) % 1;
         const u = (((d + 0.5) / mcDraws + phi) % 1 + 1) % 1;
-        map.set(e.skill.id, quantileToMeter(e.spans, u));
+        map.set(id, quantileToMeter(spans, u));
       });
       drawTable.push(map);
     }
@@ -184,17 +199,17 @@ export function ablate(course: Course, runner: RunnerConfig): AblationReport {
 
   // 联合 MC:每组跑全技能(所有随机技能强制到本组位置)与逐技能 leave-one-out
   const totals: number[] = [];
-  const marginals: number[][] = mcSkills.map(() => []);
+  const marginals = new Map(applicableSkills.map(skill => [skill.id, [] as number[]]));
   if (mcDraws !== undefined) {
     for (let d = 0; d < mcDraws; d++) {
       const ov = drawTable[d]!;
-      const fullD = simulate(course, runner, { positionOverrides: ov });
+      const fullD = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false });
       totals.push(none.finishTimeSec - fullD.finishTimeSec);
-      mcSkills.forEach((e, i) => {
-        const withoutD = simulate(course, runner, { positionOverrides: ov, inertSkills: new Set([e.skill.id]) });
+      for (const [id, values] of marginals) {
+        const withoutD = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false, inertSkills: new Set([id]) });
         // 该技能在联合随机环境 d 下的边际贡献 = 去掉它后变慢的幅度(其余随机技能保持本组位置)
-        marginals[i]!.push(withoutD.finishTimeSec - fullD.finishTimeSec);
-      });
+        values.push(withoutD.finishTimeSec - fullD.finishTimeSec);
+      }
     }
   }
   const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -270,7 +285,7 @@ export function ablate(course: Course, runner: RunnerConfig): AblationReport {
     // 常时被动(绿技能):无发动点,常时生效(引擎已并入起跑属性),视为已发动
     const isPassiveRaceStart =
       applicable && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') && skill.condition?.kind === 'raceStart';
-    const without = simulate(course, runner, { inertSkills: new Set([skill.id]) });
+    const without = simulate(course, runner, { manualPositions, inertSkills: new Set([skill.id]) });
     const acts = full.activations.filter(a => a.skillId === skill.id);
     const deltaSec = without.finishTimeSec - full.finishTimeSec;
     const deltaMeter = deltaSec * endV;
@@ -278,39 +293,32 @@ export function ablate(course: Course, runner: RunnerConfig): AblationReport {
     let positionSamples: PositionSample[] | undefined;
     let bodyRange: [number, number] | undefined;
     let expectedBody: number | undefined;
-    if (skill.randomPosition === true && acts.length > 0) {
-      // 逐位置明细(固定其余技能规则发动,对照用):同位置强制发动 vs 强制发动但去掉本技能效果
-      // —— 单项消融口径,与期望(联合 MC 边际)可直接对比(2026-10-31 勘误:此前对比空场,
-      //    明细值混入了牌组其他技能的合计收益,与期望口径不可比)
-      const spans = sampleableSpans(skill.condition, course);
-      if (spans !== null) {
-        positionSamples = samplePositions(spans, POSITION_SAMPLES).map(meter => {
-          const ov = new Map([[skill.id, meter]]);
-          const forced = simulate(course, runner, { positionOverrides: ov });
-          const forcedWithout = simulate(course, runner, { positionOverrides: ov, inertSkills: new Set([skill.id]) });
-          return {
-            meter: Math.round(meter),
-            deltaBody: ((forcedWithout.finishTimeSec - forced.finishTimeSec) * endV) / BODY_LENGTH_METERS,
-          };
-        });
-      }
-      // 期望 = 联合 MC 边际收益均值(与其他随机技能联合随机)
-      const mIdx = mcSkills.findIndex(e => e.skill.id === skill.id);
-      if (mIdx >= 0 && marginals[mIdx]!.length > 0) {
-        const secs = marginals[mIdx]!;
-        expectedBody = (mean(secs) * endV) / BODY_LENGTH_METERS;
-        bodyRange = [
-          (Math.min(...secs) * endV) / BODY_LENGTH_METERS,
-          (Math.max(...secs) * endV) / BODY_LENGTH_METERS,
-        ];
-      }
+    const spans = sampledSpans.get(skill.id);
+    if (spans !== undefined) {
+      positionSamples = samplePositions(spans, POSITION_SAMPLES).map(meter => {
+        const ov = new Map([[skill.id, meter]]);
+        const forced = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false });
+        const forcedWithout = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false, inertSkills: new Set([skill.id]) });
+        return {
+          meter: Math.round(meter),
+          deltaBody: ((forcedWithout.finishTimeSec - forced.finishTimeSec) * endV) / BODY_LENGTH_METERS,
+        };
+      });
+    }
+    const secs = marginals.get(skill.id);
+    if (secs !== undefined && secs.length > 0) {
+      expectedBody = (mean(secs) * endV) / BODY_LENGTH_METERS;
+      bodyRange = [
+        (Math.min(...secs) * endV) / BODY_LENGTH_METERS,
+        (Math.max(...secs) * endV) / BODY_LENGTH_METERS,
+      ];
     }
 
     // 同场多次发动(带冷却):逐次拆分 —— 只去掉第 i 次的效果,其余各次照常
     const firingSamples: FiringSample[] | undefined =
       acts.length > 1 && !isPassiveRaceStart
         ? acts.map((a, i) => {
-            const withoutI = simulate(course, runner, { inertFirings: new Map([[skill.id, new Set([i])]]) });
+            const withoutI = simulate(course, runner, { manualPositions, inertFirings: new Map([[skill.id, new Set([i])]]) });
             return {
               index: i + 1,
               atMeter: a.atMeter,

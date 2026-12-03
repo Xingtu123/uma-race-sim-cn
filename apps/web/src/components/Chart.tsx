@@ -4,6 +4,7 @@ import 'uplot/dist/uPlot.min.css';
 
 interface Props {
   x: Float64Array;
+  t: Float64Array;
   v: Float64Array;
   hpPct: Float64Array;
   /** 两图联动悬停:App 持有的全局悬停距离(null = 无);onHover 上报本图光标位置 */
@@ -13,8 +14,33 @@ interface Props {
   onPlotArea?: (area: { left: number; width: number }) => void;
 }
 
-/** 悬浮提示:显示当前位置的速度与体力具体数值;光标位置上报给 App(联动赛道条) */
-function makeTooltipPlugin(getEl: () => HTMLDivElement, hoverCb: () => (m: number | null) => void): uPlot.Plugin {
+/** 按等时间间隔取刻度，再用逐帧轨迹换算为距离坐标。 */
+function timeTicks(x: Float64Array, t: Float64Array, width: number): Map<number, string> {
+  const duration = t[t.length - 1] ?? 0;
+  if (t.length < 2 || duration <= 0) return new Map();
+  const target = duration / Math.max(2, Math.floor((width - 100) / 75));
+  const base = 10 ** Math.floor(Math.log10(target));
+  const step = base * ([1, 2, 5, 10].find(multiplier => multiplier * base >= target) ?? 10);
+  const ticks = new Map<number, string>();
+  let index = 1;
+  for (let tick = 0; tick <= Math.floor(duration / step); tick++) {
+    const seconds = tick * step;
+    while (index < t.length - 1 && t[index]! < seconds) index++;
+    const before = index - 1;
+    const ratio = (seconds - t[before]!) / (t[index]! - t[before]!);
+    const meter = x[before]! + (x[index]! - x[before]!) * ratio;
+    ticks.set(meter, String(Number(seconds.toFixed(2))));
+  }
+  return ticks;
+}
+
+/** 悬浮提示使用光标对应的模拟帧，并把位置上报给赛道条。 */
+function makeTooltipPlugin(
+  getEl: () => HTMLDivElement,
+  hoverCb: () => (m: number | null) => void,
+  t: Float64Array,
+  speed: Float64Array,
+): uPlot.Plugin {
   return {
     hooks: {
       init(u) {
@@ -32,10 +58,13 @@ function makeTooltipPlugin(getEl: () => HTMLDivElement, hoverCb: () => (m: numbe
         const x = u.data[0]![idx] as number;
         const v = u.data[1]![idx] as number;
         const pct = u.data[2]![idx] as number;
+        const frame = Math.max(1, idx);
+        const dt = t[frame]! - t[frame - 1]!;
+        const accel = dt > 0 ? `${((speed[frame]! - speed[frame - 1]!) / dt).toFixed(2)} m/s²` : '—';
+        el.textContent = `${Math.round(x)}m · 时间 ${t[idx]!.toFixed(2)} s · 速度 ${v.toFixed(2)} m/s · 加速度 ${accel} · 体力 ${pct.toFixed(1)}%`;
         el.style.display = 'block';
-        el.style.left = `${Math.min(cursor.left + 14, u.width - 190)}px`;
-        el.style.top = `${Math.max(cursor.top - 36, 4)}px`;
-        el.textContent = `${Math.round(x)}m · 速度 ${v.toFixed(2)} m/s · 体力 ${pct.toFixed(1)}%`;
+        el.style.left = `${Math.max(4, Math.min(cursor.left + 14, u.over.clientWidth - el.offsetWidth - 4))}px`;
+        el.style.top = `${Math.max(4, Math.min(cursor.top - el.offsetHeight - 8, u.over.clientHeight - el.offsetHeight - 4))}px`;
         hoverCb()(x);
       },
     },
@@ -43,7 +72,7 @@ function makeTooltipPlugin(getEl: () => HTMLDivElement, hoverCb: () => (m: numbe
 }
 
 /** 速度 + 剩余体力 双轴曲线(横轴=距离),悬浮显示具体数值;悬停与赛道条双向联动 */
-export function Chart({ x, v, hpPct, hoverMeter, onHover, onPlotArea }: Props): JSX.Element {
+export function Chart({ x, t, v, hpPct, hoverMeter, onHover, onPlotArea }: Props): JSX.Element {
   const elRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -67,12 +96,13 @@ export function Chart({ x, v, hpPct, hoverMeter, onHover, onPlotArea }: Props): 
     const el = elRef.current;
     const tip = tipRef.current;
     if (!el || !tip || width < 100) return;
+    const ticks = timeTicks(x, t, width);
     const opts: uPlot.Options = {
       width,
-      height: 280,
-      title: '速度 / 剩余体力 — 距离(悬浮查看数值,两图联动)',
+      height: 318,
+      title: '速度 / 剩余体力',
       cursor: { drag: { x: false, y: false } },
-      plugins: [makeTooltipPlugin(() => tip, () => hoverCb.current)],
+      plugins: [makeTooltipPlugin(() => tip, () => hoverCb.current, t, v)],
       series: [
         { label: '距离 m' },
         {
@@ -101,6 +131,18 @@ export function Chart({ x, v, hpPct, hoverMeter, onHover, onPlotArea }: Props): 
         },
         { scale: 'v', label: 'm/s', stroke: '#2563eb', grid: { show: false }, ticks: { stroke: '#e5e7eb' } },
         { scale: 'pct', label: '%', side: 1, stroke: '#d97706', grid: { show: false }, ticks: { stroke: '#e5e7eb' } },
+        {
+          scale: 'x',
+          side: 0,
+          size: 25,
+          label: '时间（秒）',
+          labelSize: 18,
+          stroke: '#6b7280',
+          grid: { show: false },
+          ticks: { stroke: '#cbd5e1' },
+          splits: (_u, _axis, min, max) => [...ticks.keys()].filter(meter => meter >= min && meter <= max),
+          values: (_u, meters) => meters.map(meter => ticks.get(meter) ?? ''),
+        },
       ],
       scales: {
         x: { min: 0, max: x[x.length - 1] ?? 1, time: false },
@@ -117,14 +159,14 @@ export function Chart({ x, v, hpPct, hoverMeter, onHover, onPlotArea }: Props): 
       u.destroy();
       if (tip.parentElement === el) el.removeChild(tip);
     };
-  }, [width, x, v, hpPct]);
+  }, [width, x, t, v, hpPct]);
 
   // 两图联动:赛道条悬停 → 曲线图光标移到对应距离(setCursor 吸附最近数据点并触发 tooltip)
   useEffect(() => {
     const u = uRef.current;
     if (!u || hoverMeter === null) return;
     const left = u.valToPos(hoverMeter, 'x');
-    u.setCursor({ left, top: u.bbox.height / 2 });
+    u.setCursor({ left, top: u.over.clientHeight / 2 });
   }, [hoverMeter]);
 
   return (

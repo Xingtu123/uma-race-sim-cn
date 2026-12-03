@@ -1,5 +1,5 @@
 import type {
-  Aptitude, Course, GroundCondition, Motivation, RestrictionClause, RunnerConfig, Season, SkillConfig, Stats, Tactic, Weather,
+  Aptitude, Course, GroundCondition, Motivation, RestrictionClause, RunnerConfig, Season, SkillConfig, SkillRarity, Stats, Tactic, Weather,
 } from '@uma-race-sim/engine';
 import coursesJson from '../../../../data/courses.json';
 import skillsJson from '../../../../data/skills.json';
@@ -13,6 +13,8 @@ export interface SkillEntry extends SkillConfig {
 
 export const COURSES = coursesJson as unknown as Course[];
 export const SKILLS = skillsJson as unknown as SkillEntry[];
+export const MAX_SELECTED_SKILLS = 30;
+const skillById = new Map(SKILLS.map(skill => [skill.id, skill]));
 
 const PHASE_LABEL: Record<number, string> = { 0: '序盘', 1: '中盘', 2: '终盘', 3: '最终盘' };
 const SEGMENT_LABEL: Record<string, string> = {
@@ -46,7 +48,7 @@ export function describeCondition(c: SkillConfig['condition']): string {
     case 'cornerN': return `第${c.n}个弯道${win}`;
     case 'cornerFastest': return `弯道${win}`;
     case 'finalCorner': return c.part === 'laterHalf' ? '最终弯道后半' : '最终弯道';
-    case 'finalCornerOnward': return '最终弯道及往后';
+    case 'finalCornerOnward': return `${c.part === 'laterHalf' ? '最终弯道后半及往后' : '最终弯道及往后'}${win}`;
     case 'thirdCornerFromEnd': return '最终第3弯道';
     case 'lateCorner': return '终盘弯道';
     case 'midCorner': return '中盘弯道';
@@ -56,6 +58,7 @@ export function describeCondition(c: SkillConfig['condition']): string {
     case 'lateStraight': return '终盘直线';
     case 'uphillFastest': return `上坡${win}`;
     case 'downhillFastest': return `下坡${win}`;
+    case 'slopeExit': return `${PHASE_LABEL[c.fromPhase]}及以后离开${c.direction === 'uphill' ? '上坡' : '下坡'}时`;
     case 'distanceRun': return `行驶${c.meters}m后(${BASE_LABEL[c.base]})`;
     case 'distanceLeft':
       return c.fromMeters === c.toMeters
@@ -68,7 +71,7 @@ export function describeCondition(c: SkillConfig['condition']): string {
       const to = Math.round(c.toPct);
       return from === to ? `行进${from}%处` : `行进${from}~${Math.min(to, 100)}%`;
     }
-    case 'elapsedSec': return `开赛${c.seconds}s后`;
+    case 'elapsedSec': return `开赛${c.seconds}s后${c.throughPhase === undefined ? '' : `（限${PHASE_LABEL[c.throughPhase]}结束前）`}`;
     case 'positionPct': return `地点${c.pct}%`;
   }
 }
@@ -81,7 +84,10 @@ export function describeEffects(skill: SkillConfig): string {
       case 'currentSpeed': return `即时速度${e.value >= 0 ? '+' : ''}${e.value}`;
       case 'acceleration': return `加速度${e.value >= 0 ? '+' : ''}${e.value}`;
       case 'lastSpurtExtension': return `末脚延展+${e.value}`;
-      case 'heal': return `回复${(e.value * 100).toFixed(1)}%体力`;
+      case 'heal': {
+        const label = e.value < 0 ? '消耗' : '回复';
+        return `${label}${(Math.abs(e.value) * 100).toFixed(1)}%最大体力${e.expected ? '（期望）' : ''}`;
+      }
       case 'passive': return `绿·${STAT_LABEL[e.stat]}+${e.value}`;
       case 'unsupported': return `〔${e.label}〕`;
     }
@@ -185,10 +191,11 @@ export function planToSkills(plan: readonly HealPlanItem[] | undefined, kind: 'h
   return out;
 }
 
-export function buildRunner(cfg: UiConfig): RunnerConfig {
-  const skills = cfg.skillIds
-    .map(id => SKILLS.find(s => s.id === id))
-    .filter((s): s is SkillEntry => s !== undefined);
+export function skillsForIds(ids: readonly string[]): SkillEntry[] {
+  return ids.map(id => skillById.get(id)).filter((skill): skill is SkillEntry => skill !== undefined);
+}
+
+export function buildRunner(cfg: Omit<UiConfig, 'courseId'>): RunnerConfig {
   return {
     stats: cfg.stats,
     greenBonus: {},
@@ -200,7 +207,7 @@ export function buildRunner(cfg: UiConfig): RunnerConfig {
     weather: cfg.weather,
     season: cfg.season,
     courseFix: cfg.courseFix ?? 'auto',
-    skills: [...skills, ...planToSkills(cfg.healPlan, 'heal'), ...planToSkills(cfg.healPlan, 'debuff')],
+    skills: [...skillsForIds(cfg.skillIds), ...planToSkills(cfg.healPlan, 'heal'), ...planToSkills(cfg.healPlan, 'debuff')],
   };
 }
 
@@ -212,7 +219,41 @@ export const MOTIVATION_LABEL: Record<Motivation, string> = {
   bad: '不调',
   worst: '绝不调',
 };
-export const PRECISION_LABEL: Record<string, string> = { precise: '精确', approx: '近似', unsupported: '不支持' };
+export const RARITY_LABEL = {
+  unique: '固有',
+  heir: '继承固有',
+  rare: '稀有',
+  normal: '普通',
+  evolved: '进化',
+} as const;
+
+export function rarityGroup(rarity: SkillRarity): keyof typeof RARITY_LABEL {
+  switch (rarity) {
+    case 'normal': return 'normal';
+    case 'rareEvolved': return 'rare';
+    case 'evolved': return 'evolved';
+    case 'uniqueHeir': return 'heir';
+    default: return 'unique';
+  }
+}
+
+export function precisionLabel(skill: SkillConfig): string {
+  if (skill.precision === 'unsupported') return '不支持';
+  if (skill.conditionalPosition) return '临场条件假定';
+  if (skill.randomPosition) return '位置抽样';
+  return skill.precision === 'precise' ? '规则可判定' : '规则近似';
+}
+
+export function precisionDetail(skill: SkillConfig): string {
+  if (skill.precision === 'unsupported') return '当前引擎无法量化该技能的收益。';
+  if (skill.conditionalPosition) {
+    return skill.randomPosition
+      ? '名次、阻挡等临场条件按成立处理，按技能自己的随机位置规则取样。'
+      : '名次、竞逐、阻挡等临场条件按成立处理，在首个符合模型规则的位置计算收益。';
+  }
+  if (skill.randomPosition) return '发动位置由区段规则抽样，给定发动位置后按效果数值计算。';
+  return skill.precision === 'precise' ? '模型可根据当前配置与比赛状态判定发动。' : '部分规则由当前模型简化。';
+}
 export const APTITUDES: readonly Aptitude[] = ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
 export function fmtSec(v: number): string {

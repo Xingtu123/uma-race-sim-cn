@@ -150,7 +150,7 @@ export const skillConditionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cornerN'), n: z.number().int().positive() }).extend(regionExtras),
   z.object({ kind: z.literal('cornerFastest'), phaseFilter: phaseId.optional(), spurt: z.boolean().optional() }).extend(regionExtras),
   z.object({ kind: z.literal('finalCorner'), part: z.literal('laterHalf').optional() }).extend(regionExtras),
-  z.object({ kind: z.literal('finalCornerOnward') }),
+  z.object({ kind: z.literal('finalCornerOnward'), part: z.literal('laterHalf').optional() }).extend(regionExtras),
   z.object({ kind: z.literal('thirdCornerFromEnd') }),
   z.object({ kind: z.literal('lateCorner') }),
   z.object({ kind: z.literal('midCorner') }),
@@ -160,11 +160,12 @@ export const skillConditionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('lateStraight') }),
   z.object({ kind: z.literal('uphillFastest'), phaseFilter: phaseId.optional(), spurt: z.boolean().optional() }).extend(regionExtras),
   z.object({ kind: z.literal('downhillFastest'), phaseFilter: phaseId.optional(), spurt: z.boolean().optional() }).extend(regionExtras),
+  z.object({ kind: z.literal('slopeExit'), direction: z.enum(['uphill', 'downhill']), fromPhase: phaseId }),
   z.object({ kind: z.literal('lastSpurt') }),
   z.object({ kind: z.literal('distanceRun'), meters: z.number().positive(), base: conditionBase }),
   z.object({ kind: z.literal('distanceLeft'), fromMeters: nonneg, toMeters: z.number().positive() }).extend(regionExtras),
   z.object({ kind: z.literal('distanceRate'), fromPct: nonneg, toPct: z.number().positive() }).extend(regionExtras),
-  z.object({ kind: z.literal('elapsedSec'), seconds: z.number().positive(), base: conditionBase }),
+  z.object({ kind: z.literal('elapsedSec'), seconds: z.number().positive(), base: conditionBase, throughPhase: phaseId.optional() }),
   z.object({ kind: z.literal('positionPct'), pct: z.number().min(0).max(100) }),
 ]);
 
@@ -173,7 +174,7 @@ export const skillEffectSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('acceleration'), value: z.number() }),
   z.object({ type: z.literal('currentSpeed'), value: z.number() }),
   z.object({ type: z.literal('lastSpurtExtension'), value: z.number() }),
-  z.object({ type: z.literal('heal'), value: z.number() }),
+  z.object({ type: z.literal('heal'), value: z.number(), expected: z.boolean().optional() }),
   z.object({ type: z.literal('passive'), stat: passiveStat, value: z.number() }),
   z.object({ type: z.literal('unsupported'), label: z.string(), value: z.number().nullable() }),
 ]);
@@ -199,6 +200,7 @@ export const skillSchema = z.object({
   wisdomScaled: z.boolean(),
   /** 触发代码含 *_random → 发动位置在满足区段内随机,消融按位置采样求期望 */
   randomPosition: z.boolean().optional(),
+  conditionalPosition: z.boolean().optional(),
   /** 绿技能发动数分档(小林历奇固有等):引擎按当前生效绿技能数展开成普通 effects */
   scaleByGreen: z
     .object({

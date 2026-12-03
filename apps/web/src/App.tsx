@@ -1,27 +1,99 @@
-import { useCallback, useMemo, useState } from 'react';
-import { BODY_LENGTH_METERS, simulate } from '@uma-race-sim/engine';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BODY_LENGTH_METERS, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { SimResult } from '@uma-race-sim/engine';
 import { ablate } from '@uma-race-sim/analysis';
 import { AblationTable } from './components/AblationTable';
 import { Chart } from './components/Chart';
 import { ConfigPanel } from './components/ConfigPanel';
+import { SkillRanking } from './components/SkillRanking';
 import { TrackBar } from './components/TrackBar';
-import { DEFAULT_CONFIG, buildRunner, findCourse, fmtSec, type UiConfig } from './lib/sim';
+import { MAX_SELECTED_SKILLS, buildRunner, findCourse, fmtSec, skillsForIds, type UiConfig } from './lib/sim';
+import { defaultSavedConfig, readSavedConfig, writeSavedConfig } from './lib/savedConfig';
+import type { HintLevel } from './lib/skillPoints';
+
+function signedBodies(value: number): string {
+  return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
+}
 
 export function App(): JSX.Element {
-  const [config, setConfig] = useState<UiConfig>(DEFAULT_CONFIG);
+  const [savedConfig, setSavedConfig] = useState(readSavedConfig);
+  const { config, chosenPositions, hintLevels } = savedConfig;
+  const [resetVersion, setResetVersion] = useState(0);
+  useEffect(() => writeSavedConfig(savedConfig), [savedConfig]);
   /** 两图联动悬停:赛道条与曲线图共享的全局悬停距离(null = 无悬停) */
   const [hoverMeter, setHoverMeter] = useState<number | null>(null);
   /** 曲线图绘图区 bbox 上报(仅作赛道条几何重测量的触发器) */
   const [plotArea, setPlotArea] = useState<{ left: number; width: number } | undefined>(undefined);
 
   const course = useMemo(() => findCourse(config.courseId), [config.courseId]);
-  const runner = useMemo(() => buildRunner(config), [config]);
-  const result = useMemo(() => simulate(course, runner), [course, runner]);
-  const report = useMemo(
-    () => (config.skillIds.length > 0 ? ablate(course, runner) : null),
-    [course, runner, config.skillIds.length],
+  const { stats, tactic, distanceAptitude, surfaceAptitude, motivation, groundCondition, weather, season, courseFix, healPlan, skillIds } = config;
+  const rankingRunner = useMemo(
+    () => buildRunner({ stats, tactic, distanceAptitude, surfaceAptitude, motivation, groundCondition, weather, season, courseFix, healPlan, skillIds: [] }),
+    [stats, tactic, distanceAptitude, surfaceAptitude, motivation, groundCondition, weather, season, courseFix, healPlan],
   );
+  const runner = useMemo(
+    () => ({ ...rankingRunner, skills: [...skillsForIds(skillIds), ...rankingRunner.skills] }),
+    [rankingRunner, skillIds],
+  );
+  const skillOrder = useMemo(() => runner.skills.map(skill => skill.id), [runner]);
+  const manualPositions = useMemo(() => {
+    const active = new Map<string, number>();
+    for (const skill of runner.skills) {
+      const meter = chosenPositions.get(skill.id);
+      if (meter !== undefined && skillApplicable(skill, course, runner)) active.set(skill.id, meter);
+    }
+    return active;
+  }, [chosenPositions, course, runner]);
+  const result = useMemo(() => simulate(course, runner, { manualPositions }), [course, runner, manualPositions]);
+  const report = useMemo(
+    () => (config.skillIds.length > 0 ? ablate(course, runner, manualPositions) : null),
+    [course, runner, config.skillIds.length, manualPositions],
+  );
+
+  const changeConfig = (next: UiConfig): void => {
+    setSavedConfig(previous => ({
+      ...previous,
+      config: next,
+      chosenPositions: next.courseId !== previous.config.courseId ? new Map()
+        : next.skillIds !== previous.config.skillIds
+          ? new Map([...previous.chosenPositions].filter(([id]) => next.skillIds.includes(id)))
+          : previous.chosenPositions,
+    }));
+  };
+
+  const changeHintLevel = (id: string, level: HintLevel): void => {
+    setSavedConfig(previous => {
+      const hintLevels = { ...previous.hintLevels };
+      if (level === 0) delete hintLevels[id];
+      else hintLevels[id] = level;
+      return { ...previous, hintLevels };
+    });
+  };
+
+  const changePosition = (id: string, meter: number | undefined): void => {
+    setSavedConfig(previous => {
+      if (previous.chosenPositions.get(id) === meter) return previous;
+      const next = new Map(previous.chosenPositions);
+      if (meter === undefined) next.delete(id);
+      else next.set(id, meter);
+      return { ...previous, chosenPositions: next };
+    });
+  };
+
+  const addRankedSkill = (ids: readonly string[]): void => {
+    setSavedConfig(previous => {
+      const selected = previous.config.skillIds;
+      const missing = ids.filter(id => !selected.includes(id));
+      if (missing.length === 0 || selected.length + missing.length > MAX_SELECTED_SKILLS) return previous;
+      return { ...previous, config: { ...previous.config, skillIds: [...selected, ...missing] } };
+    });
+  };
+
+  const resetConfig = (): void => {
+    setSavedConfig(defaultSavedConfig());
+    setHoverMeter(null);
+    setResetVersion(version => version + 1);
+  };
 
   /** 赛道条 tooltip 的数据快照:悬停距离 → 最近帧的速度/体力(result.x 单调,二分) */
   const describePoint = useCallback(
@@ -50,17 +122,15 @@ export function App(): JSX.Element {
 
   /** 适性 S↔A 马身差:同配置下分别以 S/A 模拟(距离适性影响终盘/末脚速度与加速度,场地适性影响加速度) */
   const aptCompare = useMemo(() => {
-    const distS = simulate(course, { ...runner, distanceAptitude: 'S' });
-    const distA = simulate(course, { ...runner, distanceAptitude: 'A' });
-    const surfS = simulate(course, { ...runner, surfaceAptitude: 'S' });
-    const surfA = simulate(course, { ...runner, surfaceAptitude: 'A' });
-    const endV = distS.spurtTargetSpeed;
-    const diff = (s: SimResult, a: SimResult) => {
-      const deltaSec = a.finishTimeSec - s.finishTimeSec; // >0 = S 更快
-      return { deltaSec, deltaBody: (deltaSec * endV) / BODY_LENGTH_METERS };
-    };
+    const options = { manualPositions, recordTrajectory: false };
+    const distS = simulate(course, { ...runner, distanceAptitude: 'S' }, options);
+    const distA = simulate(course, { ...runner, distanceAptitude: 'A' }, options);
+    const surfS = simulate(course, { ...runner, surfaceAptitude: 'S' }, options);
+    const surfA = simulate(course, { ...runner, surfaceAptitude: 'A' }, options);
+    const diff = (s: SimResult, a: SimResult) =>
+      ((a.finishTimeSec - s.finishTimeSec) * s.spurtTargetSpeed) / BODY_LENGTH_METERS;
     return { distance: diff(distS, distA), surface: diff(surfS, surfA) };
-  }, [course, runner]);
+  }, [course, runner, manualPositions]);
 
   /**
    * 耐力温存判定(614tools 耐力计算器口径):
@@ -69,7 +139,7 @@ export function App(): JSX.Element {
    * 到达度 = maxHp / 回避线;结论:≥100% 余量充足 / 实际能跑完但 <100% 无余量 / 否则耐力不足。
    */
   const staminaJudge = useMemo(() => {
-    const probe = simulate(course, runner, { ignoreExhaustion: true });
+    const probe = simulate(course, runner, { manualPositions, ignoreExhaustion: true });
     let minHp = Infinity;
     for (let i = 0; i < probe.hp.length; i++) minHp = Math.min(minHp, probe.hp[i]!);
     const required = result.maxHp - minHp;
@@ -79,22 +149,25 @@ export function App(): JSX.Element {
     const verdict: 'safe' | 'tight' | 'short' =
       reach >= 100 ? 'safe' : required <= result.maxHp ? 'tight' : 'short';
     return { required, avoidLine, reach, margin, verdict };
-  }, [course, runner, result.maxHp]);
+  }, [course, runner, result.maxHp, manualPositions]);
 
   const activatedCount = result.activations.length;
 
   return (
     <div className="app">
       <header className="app-header">
-        <h1>uma-race-sim · 赛马娘赛道模拟器</h1>
-        <span className="sub">
-          单马确定性期望模型 · 赛道补正按门槛属性自动计算 · 与游戏实录基准偏差 0.26s · v0.3 开发版
-        </span>
+        <div className="app-heading">
+          <h1>uma-race-sim · 赛马娘赛道模拟器</h1>
+          <span className="sub">
+            单马确定性期望模型 · 赛道补正按门槛属性自动计算 · 与游戏实录基准偏差 0.26s · v0.3 开发版
+          </span>
+        </div>
+        <button className="reset-config" type="button" onClick={resetConfig}>重置配置</button>
       </header>
 
       <div className="result-summary">
         <span className="big">{fmtSec(result.finishTimeSec)}</span>
-        <span className="item">完赛时间({result.finishTimeSec.toFixed(2)}s)</span>
+        <span className="item">{report?.mcDraws === undefined ? '完赛时间' : '参考完赛时间'}({result.finishTimeSec.toFixed(2)}s)</span>
         <span className="item">
           赛道 <b>{course.name}</b>
         </span>
@@ -106,15 +179,15 @@ export function App(): JSX.Element {
         </span>
         {report !== null && (
           <span className="item">
-            全技能总收益 <b className={report.totalDeltaSec >= 0 ? 'pos' : 'neg'}>
-              {report.totalDeltaBody >= 0 ? '+' : ''}
-              {report.totalDeltaBody.toFixed(2)}
+            {report.totalExpectedBody === undefined ? '全技能总收益' : '全技能平均收益'} <b className={(report.totalExpectedBody ?? report.totalDeltaBody) >= 0 ? 'pos' : 'neg'}>
+              {(report.totalExpectedBody ?? report.totalDeltaBody) >= 0 ? '+' : ''}
+              {(report.totalExpectedBody ?? report.totalDeltaBody).toFixed(2)}
             </b> 马身(约)
           </span>
         )}
         <span className="item" title="同配置下分别以适性 S 与 A 模拟:距离适性影响终盘/末脚速度与加速度,场地适性影响加速度;正值 = S 比 A 快">
-          适性 S−A:距离 <b className="pos">+{aptCompare.distance.deltaBody.toFixed(2)}</b> / 场地{' '}
-          <b className="pos">+{aptCompare.surface.deltaBody.toFixed(2)}</b> 马身
+          适性 S−A:距离 <b>{signedBodies(aptCompare.distance)}</b> / 场地{' '}
+          <b>{signedBodies(aptCompare.surface)}</b> 马身
         </span>
         <span
           className={`item ${staminaJudge.verdict === 'safe' ? '' : 'warn'}`}
@@ -135,16 +208,16 @@ export function App(): JSX.Element {
       </div>
 
       <div className="layout">
-        <ConfigPanel config={config} onChange={setConfig} />
+        <ConfigPanel key={resetVersion} config={config} onChange={changeConfig} />
 
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div className="race-panels">
           <section className="panel">
             <h2>赛道条(弯道 / 坡度 / 阶段 / 技能发动位置,与下图按距离对齐)</h2>
             <TrackBar
               course={course}
               activations={result.activations}
               exhaustedAtMeter={result.exhaustedAtMeter}
-              skillOrder={runner.skills.map(s => s.id)}
+              skillOrder={skillOrder}
               hoverMeter={hoverMeter}
               onHover={setHoverMeter}
               align={plotArea}
@@ -153,18 +226,34 @@ export function App(): JSX.Element {
           </section>
 
           <section className="panel">
-            <Chart x={result.x} v={result.v} hpPct={hpPct} hoverMeter={hoverMeter} onHover={setHoverMeter} onPlotArea={setPlotArea} />
+            <Chart x={result.x} t={result.t} v={result.v} hpPct={hpPct} hoverMeter={hoverMeter} onHover={setHoverMeter} onPlotArea={setPlotArea} />
           </section>
 
-          <section className="panel">
-            <h2>每技能马身收益(单项效果消融:只去掉效果、保留发动)</h2>
+          <section className="panel skill-gain-panel">
+            <div className="skill-gain-heading">
+              <h2 title="单项效果消融，只去掉效果，保留发动">每技能马身收益</h2>
+              <div className="aptitude-gains" aria-label="适性 S 对比 A">
+                <span title="固定当前属性、技能及手动发动位置，只改场地适性，以 S 相对 A 节省的时间换算马身。">
+                  场地 S（对比 A） <b className={aptCompare.surface >= 0 ? 'pos' : 'neg'}>
+                    {signedBodies(aptCompare.surface)} 马身
+                  </b>
+                </span>
+                <span title="固定当前属性、技能及手动发动位置，只改距离适性，以 S 相对 A 节省的时间换算马身。">
+                  距离 S（对比 A） <b className={aptCompare.distance >= 0 ? 'pos' : 'neg'}>
+                    {signedBodies(aptCompare.distance)} 马身
+                  </b>
+                </span>
+              </div>
+            </div>
             {report !== null ? (
-              <AblationTable report={report} />
+              <AblationTable key={course.id} report={report} course={course} manualPositions={manualPositions} onPositionChange={changePosition} />
             ) : (
               <p className="note">在左侧搜索并点选技能后,这里显示每个技能的发动位置与马身收益。</p>
             )}
           </section>
         </div>
+        <SkillRanking key={resetVersion} course={course} runner={rankingRunner} selected={skillIds}
+          hintLevels={hintLevels} onHintChange={changeHintLevel} onAdd={addRankedSkill} />
       </div>
 
       <p className="disclaimer">

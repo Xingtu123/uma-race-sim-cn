@@ -1,30 +1,59 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { AblationReport } from '@uma-race-sim/analysis';
-import { PRECISION_LABEL, SKILLS, describeCondition, describeEffects, describePrereq, describeRestriction, describeUndetermined } from '../lib/sim';
+import type { Course } from '@uma-race-sim/engine';
+import { ActivationPosition } from './ActivationPosition';
+import { SkillBadge } from './SkillBadge';
+import { SKILLS, describeCondition, describeEffects, describePrereq, describeRestriction, describeUndetermined, precisionDetail, precisionLabel } from '../lib/sim';
 
 const signed = (v: number, digits: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(digits)}`;
 
 /** 每技能马身收益(leave-one-out 消融);区段随机类技能显示联合抽样期望,可展开逐位置明细 */
-export function AblationTable({ report }: { report: AblationReport }): JSX.Element {
+interface Props {
+  report: AblationReport;
+  course: Course;
+  manualPositions: ReadonlyMap<string, number>;
+  onPositionChange: (id: string, meter: number | undefined) => void;
+}
+
+export function AblationTable({ report, course, manualPositions, onPositionChange }: Props): JSX.Element {
   const rows = [...report.rows].sort((a, b) => (b.expectedBody ?? b.deltaBody) - (a.expectedBody ?? a.deltaBody));
   const order = report.rows; // 与赛道条编号一致
   const [expanded, setExpanded] = useState<string | null>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    const scroller = scrollRef.current;
+    if (table === null || scroller === null) return;
+    const updateHeight = (): void => {
+      const scrollbarHeight = scroller.offsetHeight - scroller.clientHeight;
+      const height = Math.ceil(table.getBoundingClientRect().height) + scrollbarHeight;
+      scroller.style.setProperty('--ablation-table-height', `${height}px`);
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(table);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, []);
   // 合计行的期望口径字段在无随机位置技能时缺省,这里统一兜底 0(该分支本身不会渲染)
   const sumExpBody = report.sumExpectedBody ?? 0;
   const sumExpSec = report.sumExpectedSec ?? 0;
   const totalExpSec = report.totalExpectedSec ?? 0;
-  const totalExpCI = report.totalExpectedCI ?? 0;
 
   return (
-    <div>
-      <div className="table-scroll">
-      <table className="ablation">
+    <div className="ablation-content">
+      <p className="note">
+        输入米数或从下拉菜单选择，可指定首次发动位置。其余可抽样的技能仍在各自区间内抽样，所有技能在同一场模拟中计算。
+      </p>
+      <div ref={scrollRef} className="table-scroll ablation-scroll" role="region" aria-label="每技能收益明细" tabIndex={0}>
+      <table ref={tableRef} className="ablation">
         <thead>
           <tr>
             <th>#</th>
             <th>技能</th>
             <th className="left">发动条件 / 效果</th>
-            <th>发动位置</th>
+            <th>参考发动位置</th>
             <th>马身收益</th>
           </tr>
         </thead>
@@ -42,13 +71,18 @@ export function AblationTable({ report }: { report: AblationReport }): JSX.Eleme
               skill !== undefined && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') && skill.condition.kind === 'raceStart';
             const need = skill !== undefined ? describeRestriction(skill) : '';
             const cond = skill !== undefined ? describeUndetermined(skill) : '';
+            const manualMeter = manualPositions.get(r.skillId);
             return (
               <Fragment key={r.skillId}>
                 <tr className={r.applicable ? undefined : 'row-off'}>
                   <td>{idx}</td>
                   <td>
-                    {r.name}
-                    {skill !== undefined && <span className={`badge ${skill.precision}`}>{PRECISION_LABEL[skill.precision]}</span>}
+                    {skill === undefined ? r.name : <SkillBadge skill={skill} />}
+                    {skill !== undefined && (
+                      <span className={`badge ${manualMeter === undefined ? skill.precision : 'cn'}`} title={precisionDetail(skill)}>
+                        {manualMeter === undefined ? precisionLabel(skill) : '指定位置'}
+                      </span>
+                    )}
                     {!r.applicable && (cond !== '' ? (
                       <span
                         className="badge cond"
@@ -107,24 +141,34 @@ export function AblationTable({ report }: { report: AblationReport }): JSX.Eleme
                       : isPassiveRaceStart
                         ? '常时'
                         : r.activatedAtMeter === null
-                          ? '—'
+                          ? manualMeter !== undefined ? '指定位置未发动' : '—'
                           : r.activationCount > 1
                             ? <span title={r.firingSamples?.map(f => `第${f.index}次 ${Math.round(f.atMeter)}m (${f.atSec.toFixed(1)}s)`).join('  ') ?? ''}>{`${Math.round(r.activatedAtMeter)}m ×${r.activationCount}次`}</span>
-                            : `${Math.round(r.activatedAtMeter)}m`}
+                            : manualMeter === undefined
+                              ? `${Math.round(r.activatedAtMeter)}m`
+                              : <span title={`指定 ${manualMeter}m，显示首次到达或越过该位置的模拟帧。`}>{r.activatedAtMeter.toFixed(2)}m</span>}
+                    {skill !== undefined && skill.precision !== 'unsupported' && r.applicable && !isPassiveRaceStart && (
+                      <ActivationPosition
+                        course={course}
+                        skill={skill}
+                        meter={manualMeter}
+                        onChange={meter => onPositionChange(r.skillId, meter)}
+                      />
+                    )}
                   </td>
                   <td className={!r.applicable ? '' : body > 0 ? 'pos' : 'neg'}>
                     {!r.applicable ? (
                       <span className="meta" title={cond !== '' ? `临场条件:${cond} —— 不能保证 100% 发动,按 0 计` : undefined}>—</span>
-                    ) : sampled ? (
+                    ) : r.expectedBody !== undefined ? (
                       <>
-                        <button
+                        {sampled ? <button
                           type="button"
                           className="linkish"
                           onClick={() => setExpanded(open ? null : r.skillId)}
-                          title="发动位置在满足区段内随机;点击展开逐位置收益明细"
+                          title="在候选区间取多个发动位置，点击展开逐位置收益"
                         >
-                          {signed(body, 2)}(期望{open ? '▲' : '▼'})
-                        </button>
+                          {signed(body, 2)}（平均{open ? '▲' : '▼'}）
+                        </button> : <span>{signed(body, 2)}（联动平均）</span>}
                         <div className="meta">
                           区间 {signed(r.bodyRange![0], 2)} ~ {signed(r.bodyRange![1], 2)}
                         </div>
@@ -142,7 +186,7 @@ export function AblationTable({ report }: { report: AblationReport }): JSX.Eleme
                         <div className="meta">逐次{openFiring ? '▲' : '▼'}</div>
                       </>
                     ) : (
-                      <span title="发动时机确定(非区段随机),只有这一个确定值;带 *_random 触发的技能才显示期望与区间">
+                      <span title={manualPositions.size > 0 ? '当前手动情景下的单项边际收益' : '按技能规则发动的单项边际收益'}>
                         {signed(r.deltaBody, 2)}
                       </span>
                     )}
@@ -169,7 +213,7 @@ export function AblationTable({ report }: { report: AblationReport }): JSX.Eleme
                   <tr className="sample-row">
                     <td colSpan={5}>
                       <div className="meta" style={{ padding: '2px 8px' }}>
-                        位置采样(满足区段全长均匀取 {r.positionSamples!.length} 点,逐点强制发动后做单项消融=该落点的边际收益;其余技能按规则发动,口径与期望一致):
+                        位置明细在候选区间取 {r.positionSamples!.length} 点。其余技能按手动位置或参考规则发动：
                         {r.positionSamples!.map(s => (
                           <span key={s.meter} style={{ marginLeft: 10, whiteSpace: 'nowrap' }}>
                             {s.meter}m → <b className={s.deltaBody > 0 ? 'pos' : 'neg'}>{signed(s.deltaBody, 2)}</b>
@@ -192,16 +236,16 @@ export function AblationTable({ report }: { report: AblationReport }): JSX.Eleme
             {report.mcDraws !== undefined && report.totalExpectedBody !== undefined ? (
               <>
                 <tr>
-                  <td colSpan={4}>Σ 单项收益(期望,联合抽样 {report.mcDraws} 组)</td>
+                  <td colSpan={4}>Σ 单项平均收益（联合抽样 {report.mcDraws} 组）</td>
                   <td>
                     {signed(sumExpBody, 2)} 马身({signed(sumExpSec, 3)}s)
                   </td>
                 </tr>
                 <tr>
-                  <td colSpan={4}>实测总收益(期望 ±95%CI)</td>
+                  <td colSpan={4}>整套技能平均收益</td>
                   <td>
                     {signed(report.totalExpectedBody, 2)} 马身({signed(totalExpSec, 3)}s
-                    <span className="meta"> ±{totalExpCI.toFixed(3)}</span>)
+                    )
                   </td>
                 </tr>
               </>
@@ -227,10 +271,9 @@ export function AblationTable({ report }: { report: AblationReport }): JSX.Eleme
         所以同样数值越靠近末脚起点收益越大;在末脚起点之后才发动、又在爬到原上限前结束的技能,加速段会把它吃掉(收益≈0)。
         所以回复/耐力类技能在体力不吃紧时显示 +0.00 是正常的;标「被依赖」的技能,从牌组里删掉才会连带失去依赖它的技能。
         Σ单项 ≠ 总收益属正常:技能间存在交互。
-        标「期望」的技能发动位置在满足区段内随机(如进弯道随机时刻,触发代码含 *_random),数字来自联合蒙特卡洛
-        (含技能间随机耦合,确定性可复现),点击展开逐位置明细;名次类条件仍为规则取位近似。
-        <b>发动时机确定的技能(开赛 X 秒后、终点前 X 米、末脚入口等)只有一个确定值</b> ——
-        它不在区段内随机,没有可抽样的位置分布,所以不给期望/区间。
+        手动指定位置时，仍须满足当时的末脚状态和技能前提。带冷却技能的后续发动按原规则判定。
+        「平均」来自随机位置技能的多组模拟。名次、阻挡等临场条件按成立处理，临场技能本身沿用规则取位。
+        固定位置技能也会随其他技能的发动位置产生联动区间。赛道条显示一条参考轨迹。
         同场多次发动的技能(带冷却)标「逐次」,点击展开每一次各值多少马身。
       </p>
     </div>

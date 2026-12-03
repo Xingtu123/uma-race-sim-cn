@@ -16,6 +16,7 @@
  * 无可发动区段或效果不支持 → unsupported(灰显可搜索)。
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { correctTiming, hasConditionalTiming } from './skill-timing.ts';
 
 interface RawEntry {
   page: string;
@@ -26,6 +27,7 @@ interface OutEffect {
   value?: number;
   stat?: string;
   label?: string;
+  expected?: boolean;
 }
 interface OutSkill {
   id: string;
@@ -48,6 +50,7 @@ interface OutSkill {
   wisdomScaled: boolean;
   /** 触发代码含 *_random → 发动位置在满足区段内随机,消融按位置采样求期望 */
   randomPosition?: boolean;
+  conditionalPosition?: boolean;
   /** 绿技能发动数分档(小林历奇固有等):引擎按当前生效绿技能数展开 */
   scaleByGreen?: {
     base: OutEffect[];
@@ -926,7 +929,13 @@ function effectsFromLua(lua: Record<string, string>, slot: 1 | 2): { effects: Ou
     const stat = target === '1' ? CODE_PASSIVE_STAT[type] : undefined;
     if (t !== undefined) {
       allPassive = false;
-      effects.push({ type: t, value });
+      // 这对赌技的 -10000 还要乘随机倍率。60% 不扣、30% 扣 2%、10% 扣 4%。
+      if (t === 'heal' && rawValue === -10000 && (lua.id === '202031' || lua.id === '202032')) {
+        effects.push({ type: t, value: -(0.3 * 0.02 + 0.1 * 0.04), expected: true });
+        info.push('随机耗体按发动后期望值 -1% 最大体力计算');
+      } else {
+        effects.push({ type: t, value });
+      }
       continue;
     }
     if (stat !== undefined) {
@@ -1055,7 +1064,18 @@ function skillFromLuaBranch(
 
   // 前提型技能若没有位置锚点(condition 落到 raceStart),按前提的统计范围重建可发动区间,
   // 否则只会在起跑帧判定一次、永远不满足前提而永不发动。
-  let conditionOut = cp.condition ?? { kind: 'raceStart' };
+  let conditionOut = correctTiming(cp.condition ?? { kind: 'raceStart' }, pre, codeRaw);
+  if (conditionOut.kind === 'slopeExit') {
+    for (let i = info.length - 1; i >= 0; i--) {
+      if (info[i] === 'slope==0(非坡道)按全场近似' || info[i]?.startsWith('变体锚点不同')) info.splice(i, 1);
+    }
+    info.push('按前置阶段内的同向坡道出口发动');
+  }
+  // 西野花的两个名次相同的区段分支覆盖终盘的末弯后半和后续直线。
+  if (codeRaw.replace(/\s/g, '') ===
+      'phase>=2&is_finalcorner_laterhalf==1&order>=3&order_rate<=40@phase>=2&is_finalcorner==1&corner==0&order>=3&order_rate<=40') {
+    conditionOut = { kind: 'finalCornerOnward', part: 'laterHalf', withinPct: [200 / 3, 100] };
+  }
   if (prereqObjOut !== undefined && !allPassive && conditionOut.kind === 'raceStart') {
     conditionOut = conditionFromPrereq(prereqs[0] ?? emptyPrereq());
     info.push(`前提型技能无位置锚点,按前提范围发动:${JSON.stringify(conditionOut)}`);
@@ -1078,6 +1098,7 @@ function skillFromLuaBranch(
     restrictionText: meta.restrictionText,
     wisdomScaled: meta.wisdomScaled,
     ...(randomPosition ? { randomPosition: true } : {}),
+    ...(hasConditionalTiming(`${pre}&${codeRaw}`) ? { conditionalPosition: true } : {}),
     source: meta.source,
     fetchedAt: raw.fetchedAt.slice(0, 10),
   };

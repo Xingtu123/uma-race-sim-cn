@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { skillApplicable } from '@uma-race-sim/engine';
 import type { Course, RunnerConfig } from '@uma-race-sim/engine';
-import { PRECISION_LABEL, SKILLS, describeCondition, describeEffects, describePrereq, describeRestriction, describeUndetermined, undeterminedOf, type SkillEntry } from '../lib/sim';
+import { MAX_SELECTED_SKILLS, SKILLS, describePrereq, describeUndetermined, precisionDetail, precisionLabel, skillsForIds, undeterminedOf, type SkillEntry } from '../lib/sim';
+import { SkillBadge } from './SkillBadge';
 
 interface Props {
   selected: readonly string[];
@@ -10,8 +11,6 @@ interface Props {
   course: Course;
   runner: RunnerConfig;
 }
-
-const MAX_SKILLS = 30;
 
 /** 技能搜索点选:简中/繁中/日文三语匹配,显示发动条件与效果数值 */
 export function SkillPicker({ selected, onChange, course, runner }: Props): JSX.Element {
@@ -30,21 +29,18 @@ export function SkillPicker({ selected, onChange, course, runner }: Props): JSX.
     ).slice(0, 40);
   }, [query]);
 
-  const selectedSkills = useMemo(
-    () => selected.map(id => SKILLS.find(s => s.id === id)).filter((s): s is SkillEntry => s !== undefined),
-    [selected],
-  );
+  const selectedSkills = useMemo(() => skillsForIds(selected), [selected]);
 
   const toggle = (id: string): void => {
     if (selected.includes(id)) onChange(selected.filter(x => x !== id));
-    else if (selected.length < MAX_SKILLS) onChange([...selected, id]);
+    else if (selected.length < MAX_SELECTED_SKILLS) onChange([...selected, id]);
   };
 
   return (
     <div className="skill-search">
       <input
         type="text"
-        placeholder={`搜索技能(简中/繁中/日文名),已选 ${selected.length}/${MAX_SKILLS}`}
+        placeholder={`搜索技能(简中/繁中/日文名),已选 ${selected.length}/${MAX_SELECTED_SKILLS}`}
         value={query}
         onChange={e => setQuery(e.target.value)}
       />
@@ -57,12 +53,12 @@ export function SkillPicker({ selected, onChange, course, runner }: Props): JSX.
               onClick={() => toggle(s.id)}
             >
               <div className="row1">
-                <span className="name">{s.name}</span>
+                <SkillBadge skill={s} onActivate={() => toggle(s.id)} />
                 <span>
                   {s.rarity === 'uniqueHeir' && <span className="badge cn" title="继承固有:数值/持续时间与本体(大招)不同,智力增幅系数恒 1.0">继承</span>}
                   {s.rarity === 'evolved' && <span className="badge cn" title="进化技能:本体技能进化后的强化版,数值与发动条件以进化后为准">进化</span>}
                   {s.cnReleased === true && <span className="badge cn">国服</span>}
-                  <span className={`badge ${s.precision}`}>{PRECISION_LABEL[s.precision]}</span>
+                  <span className={`badge ${s.precision}`} title={precisionDetail(s)}>{precisionLabel(s)}</span>
                   {undeterminedOf(s).length > 0 ? (
                     <span
                       className="badge cond"
@@ -76,43 +72,31 @@ export function SkillPicker({ selected, onChange, course, runner }: Props): JSX.
                   {s.prereq !== undefined && <span className="badge pre" title={`前提:${describePrereq(s)}`}>前提</span>}
                 </span>
               </div>
-              <div className="meta">
-                {describeCondition(s.condition)} · {describeEffects(s)}
-                {(() => {
-                  const rst = describeRestriction(s);
-                  return rst !== '' ? ` · 限:${rst}` : '';
-                })()}
-                {(() => {
-                  const und = describeUndetermined(s);
-                  return und !== '' ? ` · 临场条件:${und}(默认不计收益)` : '';
-                })()}
-                {(() => {
-                  const pre = describePrereq(s);
-                  return pre !== '' ? ` · 前提:${pre}` : '';
-                })()}
-                {s.nameJa !== undefined && s.nameJa !== s.name ? ` · 原名:${s.nameJa}` : ''}
-              </div>
             </div>
           ))}
         </div>
       )}
       {selectedSkills.length > 0 && (
-        <div className="chips">
+        <div className="chips" role="region" aria-label="已选技能" tabIndex={0}>
           {selectedSkills.map((s, i) => (
             <span
               key={s.id}
               className="chip"
               onClick={() => toggle(s.id)}
-              title={`点击移除 · ${describeCondition(s.condition)} · ${describeEffects(s)}`}
             >
               <span className="idx">{i + 1}</span>
-              {s.name}
-              <span className={`badge ${s.precision}`}>{PRECISION_LABEL[s.precision]}</span>
+              <SkillBadge skill={s} onActivate={() => toggle(s.id)} />
+              <span className={`badge ${s.precision}`} title={precisionDetail(s)}>{precisionLabel(s)}</span>
               {undeterminedOf(s).length > 0
                 ? <span className="badge cond" title={`临场条件:${describeUndetermined(s)}(默认不计收益)`}>临场</span>
                 : !okOf(s) && <span className="badge off">不生效</span>}
               {s.prereq !== undefined && <span className="badge pre" title={`前提:${describePrereq(s)}`}>前提</span>}
-              ×
+              <button
+                type="button"
+                className="skill-action skill-action--remove"
+                aria-label={`删除 ${s.name}`}
+                onClick={event => { event.stopPropagation(); toggle(s.id); }}
+              >删除</button>
             </span>
           ))}
         </div>

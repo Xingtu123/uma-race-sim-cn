@@ -82,7 +82,7 @@ export function ConfigPanel({ config, onChange }: Props): JSX.Element {
   };
 
   return (
-    <div className="panel" style={{ display: 'grid', gap: 12 }}>
+    <div className="panel config-panel">
       <section>
         <h2>属性设定</h2>
         <div className="stats-grid">

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { applyInstant, effectMultiplier, targetSpeedBonus, wisdomCorrection, type Buff } from '../src/skills';
 import { makeRunner, speedSkill } from './fixtures';
+import type { SkillConfig } from '../src/types';
 
 describe('智力补正(614tools 档位表)', () => {
   test('1200 以下为 0', () => {
@@ -68,5 +70,15 @@ describe('持续加成与瞬时效果', () => {
     const st = applyInstant(instant, { v: 20.0, hp: 400, maxHp: 1000 }, 1);
     expect(st.v).toBeCloseTo(20.65, 6);
     expect(st.hp).toBeCloseTo(455, 6);
+  });
+
+  test('孤注一掷及可疑的战术按随机耗体期望扣除 1% 的最大体力', () => {
+    const skills = JSON.parse(readFileSync(new URL('../../../data/skills.json', import.meta.url), 'utf8')) as SkillConfig[];
+    for (const id of ['202031', '202032']) {
+      const skill = skills.find(row => row.id === id)!;
+      expect(skill.effects).toContainEqual({ type: 'heal', value: -0.01, expected: true });
+      const result = applyInstant(skill, { v: 20, hp: 800, maxHp: 2400 }, 1);
+      expect(result.hp).toBeCloseTo(776, 8);
+    }
   });
 });

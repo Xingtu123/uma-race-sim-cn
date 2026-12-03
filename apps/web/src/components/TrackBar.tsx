@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Activation, Course } from '@uma-race-sim/engine';
 import { realStraights } from '@uma-race-sim/engine';
 
@@ -18,6 +18,30 @@ interface Props {
 }
 
 const H = 96;
+const LABEL_HEIGHT = 22;
+const LABEL_FONT = '600 11px system-ui';
+
+function layoutSkillMarkers(activations: readonly Activation[], skillOrder: readonly string[], distance: number, width: number) {
+  const measure = document.createElement('canvas').getContext('2d');
+  if (measure) measure.font = LABEL_FONT;
+  const rows: Array<Array<{ left: number; right: number }>> = [];
+  const fired = new Map<string, number>();
+  const markers = activations.map((activation, index) => {
+    const occurrence = (fired.get(activation.skillId) ?? 0) + 1;
+    fired.set(activation.skillId, occurrence);
+    const skillNumber = skillOrder.indexOf(activation.skillId) + 1 || index + 1;
+    const label = `${skillNumber} · ${activation.name}${occurrence > 1 ? `（第 ${occurrence} 次）` : ''}`;
+    const labelWidth = Math.min(width, Math.ceil(measure?.measureText(label).width ?? label.length * 11) + 16);
+    const x = Math.max(0.5, Math.min(width - 0.5, (activation.atMeter / distance) * width));
+    const left = Math.max(0, Math.min(width - labelWidth, x - labelWidth / 2));
+    const right = left + labelWidth;
+    let row = rows.findIndex(items => items.every(item => right + 5 <= item.left || item.right + 5 <= left));
+    if (row < 0) row = rows.push([]) - 1;
+    rows[row]!.push({ left, right });
+    return { activation, label, x, left, width: labelWidth, top: H + row * LABEL_HEIGHT };
+  });
+  return { markers, height: H + rows.length * LABEL_HEIGHT };
+}
 
 /** 赛道条:弯道/坡度/阶段分界/技能发动点/体力归零点。
  *  画布用 margin/width 精确锚定到曲线图绘图区(.u-under)的实时 DOM 几何——
@@ -35,6 +59,12 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
   const [width, setWidth] = useState(900);
   /** 曲线图绘图区相对本容器几何(left/width,CSS px);null = 图表未挂载 */
   const [plot, setPlot] = useState<{ left: number; width: number } | null>(null);
+  const trackW = Math.max(1, plot?.width ?? width - 28);
+  const padL = plot?.left ?? 14;
+  const { markers, height } = useMemo(
+    () => layoutSkillMarkers(activations, skillOrder, course.distance, trackW),
+    [activations, skillOrder, course.distance, trackW],
+  );
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -78,13 +108,11 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
     if (!canvas || !wrap) return;
     const dpr = window.devicePixelRatio || 1;
     // 画布精确覆盖曲线图绘图区:margin-left 定位,宽度一致 → 缩放下逐像素对齐
-    const trackW = plot?.width ?? width - 14 - 14;
-    const padL = plot?.left ?? 14;
     canvas.width = Math.round(trackW * dpr);
-    canvas.height = H * dpr;
+    canvas.height = Math.ceil(height * dpr);
     canvas.style.marginLeft = `${padL}px`;
     canvas.style.width = `${trackW}px`;
-    canvas.style.height = `${H}px`;
+    canvas.style.height = `${height}px`;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(dpr, dpr);
@@ -93,7 +121,7 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
     const px = (m: number): number => (m / D) * trackW;
     const meterAt = (mx: number): number => (mx / trackW) * D;
 
-    ctx.clearRect(0, 0, trackW, H);
+    ctx.clearRect(0, 0, trackW, height);
     ctx.font = '10px system-ui';
 
     // 主轨道
@@ -201,38 +229,17 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
       ctx.fillText('体力归零', px(exhaustedAtMeter) - 18, 88);
     }
 
-    // 技能发动点:序号 = 技能编号(与消融表一致);同技能再次发动用空心圆区分
-    const fired = new Map<string, number>();
-    activations.forEach((a, i) => {
-      const x = px(a.atMeter);
-      const occurrence = fired.get(a.skillId) ?? 0;
-      fired.set(a.skillId, occurrence + 1);
-      const tableIdx = skillOrder.indexOf(a.skillId);
-      const label = tableIdx >= 0 ? String(tableIdx + 1) : String(i + 1);
-      ctx.strokeStyle = a.precision === 'approx' ? '#d97706' : '#2563eb';
+    // 虚线锚定实际发动米数，重叠的名称分行摆放。
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    for (const { activation, x, top } of markers) {
+      ctx.strokeStyle = activation.precision === 'approx' ? '#b45309' : '#2563eb';
       ctx.beginPath();
-      ctx.moveTo(x, 20);
-      ctx.lineTo(x, 52);
+      ctx.moveTo(x, 18);
+      ctx.lineTo(x, top);
       ctx.stroke();
-      if (occurrence === 0) {
-        ctx.fillStyle = a.precision === 'approx' ? '#d97706' : '#2563eb';
-      } else {
-        // 同技能第 2+ 次发动:空心圆(同色描边),序号不变
-        ctx.fillStyle = '#ffffff';
-      }
-      ctx.beginPath();
-      ctx.arc(x, 17, 7, 0, Math.PI * 2);
-      ctx.fill();
-      if (occurrence > 0) {
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x, 17, 6, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
-      ctx.fillStyle = a.precision === 'approx' ? (occurrence > 0 ? '#d97706' : '#ffffff') : occurrence > 0 ? '#2563eb' : '#ffffff';
-      ctx.fillText(label, x - 2, 20.5);
-    });
+    }
+    ctx.setLineDash([]);
 
     // 两图联动悬停线(来自任一图的悬停位置)
     if (hoverMeter !== null) {
@@ -261,14 +268,14 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
       if (slope !== undefined) parts.push(`${slope.gradient > 0 ? '上' : '下'}坡 ${slope.gradient}%`);
       const point = pointCb.current?.(m);
       if (point !== undefined) parts.push(point);
-      const act = activations.find(a => Math.abs(a.atMeter - m) < D / 200);
-      if (act !== undefined) parts.push(`技能发动: ${act.name}`);
+      const nearby = activations.filter(a => Math.abs(a.atMeter - m) < D / 200);
+      if (nearby.length > 0) parts.push(`技能发动：${nearby.map(a => a.name).join('、')}`);
       const tip = tipRef.current;
       if (tip !== null) {
         tip.style.display = 'block';
-        tip.style.left = `${Math.min(px(m) + padL + 12, width - 170)}px`;
-        tip.style.top = '6px';
         tip.textContent = parts.join(' · ');
+        tip.style.left = `${Math.max(0, Math.min(px(m) + padL + 12, width - tip.offsetWidth))}px`;
+        tip.style.top = '6px';
       }
     };
     tipFn.current = showTip;
@@ -289,7 +296,7 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
       canvas.removeEventListener('mousemove', onMove);
       canvas.removeEventListener('mouseleave', onLeave);
     };
-  }, [width, plot, course, activations, exhaustedAtMeter, hoverMeter]);
+  }, [width, trackW, padL, height, markers, course, activations, exhaustedAtMeter, hoverMeter]);
 
   // 两图联动:曲线图悬停 → 赛道条同样显示该距离的提示(本图鼠标悬停已在 onMove 内处理)
   useEffect(() => {
@@ -303,6 +310,19 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
   return (
     <div className="track-wrap" ref={wrapRef}>
       <canvas ref={canvasRef} style={{ display: 'block' }} />
+      {markers.length > 0 && (
+        <div className="track-skill-markers" role="list" aria-label="技能发动位置">
+          {markers.map(({ activation, label, width, left, top }, i) => (
+            <span
+              key={`${activation.skillId}-${i}`}
+              className={`track-skill-name${activation.precision === 'approx' ? ' track-skill-name--approx' : ''}`}
+              role="listitem"
+              aria-label={`${label}，${Math.round(activation.atMeter)} 米发动`}
+              style={{ width, left: padL + left, top, font: LABEL_FONT }}
+            >{label}</span>
+          ))}
+        </div>
+      )}
       <div className="track-tooltip" ref={tipRef} />
       <div className="legend">
         <span><i className="k" style={{ background: '#52607d' }} />弯道</span>
@@ -310,11 +330,10 @@ export function TrackBar({ course, activations, exhaustedAtMeter, skillOrder, ho
         <span><i className="k" style={{ background: 'repeating-linear-gradient(45deg, rgba(200,100,30,0.9) 0 2px, rgba(224,134,60,0.45) 2px 6px)' }} />过渡区</span>
         <span><i className="k" style={{ background: '#d6454566' }} />上坡</span>
         <span><i className="k" style={{ background: '#3d8bfd66' }} />下坡</span>
-        <span><i className="k" style={{ background: '#2563eb' }} />技能发动</span>
-        <span><i className="k" style={{ background: '#d97706' }} />近似层发动</span>
-        <span title="同一技能(如带冷却的弧线大师)再次发动:序号不变,标记为空心">
-          <i className="k" style={{ background: '#ffffff', border: '2px solid #2563eb' }} />再次发动(空心)
-        </span>
+        {markers.length > 0 && <span><i className="k track-skill-key" />技能发动</span>}
+        {markers.some(marker => marker.activation.precision === 'approx') && (
+          <span><i className="k track-skill-key track-skill-key--approx" />近似规则发动</span>
+        )}
         <span><i className="k" style={{ background: '#dc2626' }} />体力归零</span>
       </div>
     </div>

@@ -19,6 +19,7 @@ import {
   activationRegions,
   dynamicSatisfied,
   inRegion,
+  manualActivationRegions,
   type FrameState,
 } from './conditions';
 import { effectiveStatsOf, passiveBonusOf } from './effstats';
@@ -113,6 +114,21 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   runner = { ...runner, skills: expandScaleByGreen(runner.skills, greenCount) };
   const ignoreExhaustion = opts.ignoreExhaustion === true;
   const positionOverrides = opts.positionOverrides;
+  const regionsById = new Map(runner.skills.map(skill => [skill.id, activationRegions(skill.condition, course)]));
+  const samples = new Map<string, { meter: number; end: number }>();
+  for (const [id, meter] of opts.sampledPositions ?? []) {
+    const span = regionsById.get(id)?.find(region => region[0] < region[1] && inRegion(region, meter));
+    if (span !== undefined && meter < course.distance) samples.set(id, { meter, end: span[1] });
+  }
+  const manualPositions = new Map<string, number>();
+  for (const skill of runner.skills) {
+    const meter = opts.manualPositions?.get(skill.id);
+    if (meter === undefined) continue;
+    if (meter < course.distance && manualActivationRegions(skill.condition, course).some(region => inRegion(region, meter))) {
+      manualPositions.set(skill.id, meter);
+    }
+  }
+  const missedManual = new Set<string>();
   /** 消融「只去掉效果、保留发动」的技能 id(仍计入 fired / activations) */
   const inert = opts.inertSkills;
   /** 消融「逐次发动拆分」:只去掉这些 (技能, 发动序号) 的效果 */
@@ -159,7 +175,9 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   const hpArr: number[] = [];
   let v = GATE_SPEED;
   let x = 0;
+  let previousX = 0;
   let t = 0;
+  let finishTime: number | undefined;
   let hp = maxHp;
   let tempering = false;
   let spurtOn = false;
@@ -213,6 +231,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   };
 
   const record = (): void => {
+    if (opts.recordTrajectory === false) return;
     tArr.push(t);
     xArr.push(x);
     vArr.push(v + fsExtra);
@@ -314,12 +333,24 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
       const once = s.cooldownSec === null || s.cooldownSec === undefined;
       if (once ? activated.has(s.id) : (readyAt.get(s.id) ?? 0) > t) continue;
       // 位置采样(消融):强制首次发动位置——未到指定位置前压制规则发动,到达即发动(跳过区段/动态判定)
-      const overrideM = positionOverrides?.get(s.id);
+      if (missedManual.has(s.id)) continue;
+      const manualM = manualPositions.get(s.id);
+      const sample = manualM === undefined ? samples.get(s.id) : undefined;
+      const overrideM = manualM ?? sample?.meter ?? positionOverrides?.get(s.id);
       if (overrideM !== undefined && !overrideFired.has(s.id)) {
         if (x < overrideM) continue;
+        // 区间内选中的点以首个跨过该点的模拟帧发动，与手动指定一致。
+        // 若到了那一帧还未满足前提，可以在区段内继续等，但不能越过区段继续等。
+        if (sample !== undefined &&
+            ((x > sample.end && previousX >= sample.meter) || !dynamicSatisfied(s.condition, frame))) continue;
         if (s.restriction !== undefined && !restrictionSatisfied(s.restriction, runner, course)) continue;
+        // 手动情景只在经过指定米数的这一帧尝试。采样仍可等到发动前提成立。
+        if (manualM !== undefined && (!dynamicSatisfied(s.condition, frame) || !prereqOk(s))) {
+          missedManual.add(s.id);
+          continue;
+        }
         // 强制位置也尊重发动前提:前提未满足时继续等待(否则消融会凭空发动)
-        if (!prereqOk(s)) continue;
+        if (manualM === undefined && !prereqOk(s)) continue;
         overrideFired.add(s.id);
         if (once) activated.add(s.id);
         else readyAt.set(s.id, t + s.cooldownSec * distScale);
@@ -331,7 +362,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
         continue;
       }
       if (s.restriction !== undefined && !restrictionSatisfied(s.restriction, runner, course)) continue;
-      const hit = activationRegions(s.condition, course).some(r => inRegion(r, x));
+      const hit = regionsById.get(s.id)!.some(r => inRegion(r, x));
       if (!hit) continue;
       if (!dynamicSatisfied(s.condition, frame)) continue;
       // 发动前提(已发动技能数/回复数/需先发动的技能):不满足则本帧不发动,后续帧继续尝试
@@ -347,14 +378,17 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
 
     if (ashiiroRemaining > 0) ashiiroRemaining = Math.max(0, ashiiroRemaining - dt);
 
+    const startX = x;
+    const startT = t;
+    previousX = x;
     x += (v + fsExtra) * dt;
     t += dt;
+    if (x >= course.distance) finishTime = startT + (t - startT) * ((course.distance - startX) / (x - startX));
     record();
   }
 
-  const interp = interpolateFinish(tArr, xArr, course.distance) ?? t;
   return {
-    finishTimeSec: interp + START_DELAY_EXPECTED,
+    finishTimeSec: (finishTime ?? t) + START_DELAY_EXPECTED,
     spurtTargetSpeed: spurtV,
     spurtStartMeter,
     spurtStartSec,
@@ -366,19 +400,4 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     activations,
     exhaustedAtMeter,
   };
-}
-
-/** 冲线时刻线性插值 */
-function interpolateFinish(ts: readonly number[], xs: readonly number[], distance: number): number | null {
-  for (let i = xs.length - 1; i >= 1; i--) {
-    const x0 = xs[i - 1]!;
-    const x1 = xs[i]!;
-    const t0 = ts[i - 1]!;
-    const t1 = ts[i]!;
-    if (x1 >= distance && x0 < distance) {
-      const ratio = (distance - x0) / (x1 - x0);
-      return t0 + (t1 - t0) * ratio;
-    }
-  }
-  return null;
 }

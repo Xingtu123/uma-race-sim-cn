@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { ablate } from '@uma-race-sim/analysis';
-import { sampleableSpans, simulate } from '../src';
+import { ablate, samplePositions, samplingSpans } from '@uma-race-sim/analysis';
+import { activationRegions, sampleableSpans, simulate } from '../src';
 import type { Course, SkillConfig } from '../src/types';
 import { makeRunner, speedSkill } from './fixtures';
 
@@ -52,6 +52,79 @@ describe('sampleableSpans', () => {
 });
 
 describe('ablate 位置采样', () => {
+  test('永不言弃在阪神草1400的933米边界与手动指定使用同一模拟帧', () => {
+    const course = courses.find(c => c.id === 'c10902')!;
+    const skill = skills.find(s => s.id === '202721')!;
+    const runner = makeRunner({
+      stats: { speed: 2200, stamina: 1600, power: 1700, guts: 1200, wisdom: 1800 },
+      distanceAptitude: 'S',
+      skills: [skill],
+    });
+    const point = new Map([[skill.id, 933]]);
+    const manual = simulate(course, runner, { manualPositions: point });
+    const sampled = simulate(course, runner, { sampledPositions: point });
+    expect(manual.activations[0]!.atMeter).toBeGreaterThan(933);
+    expect(sampled.activations).toEqual(manual.activations);
+    expect(sampled.finishTimeSec).toBe(manual.finishTimeSec);
+    const baseline = simulate(course, { ...runner, skills: [] });
+    expect(manual.finishTimeSec).toBeCloseTo(baseline.finishTimeSec, 8);
+  });
+
+  test('西野花固有和继承固有的候选区段包含末弯后的最终直线', () => {
+    const course = courses.find(c => c.id === 'c10606')!;
+    const corner = course.corners[course.corners.length - 1]!;
+    for (const id of ['100511', '900511']) {
+      const skill = skills.find(s => s.id === id)!;
+      const start = Math.max(course.phaseBounds.lateStart, (corner.start + corner.end) / 2);
+      expect(activationRegions(skill.condition, course)).toEqual([[start, course.distance]]);
+    }
+  });
+
+  test('遍历技能库与赛道，采样点始终留在候选区段内', () => {
+    const supported = skills.filter(skill => skill.precision !== 'unsupported');
+    for (const course of courses) {
+      const reference = simulate(course, makeRunner());
+      for (const skill of supported) {
+        const spans = samplingSpans(skill, course, reference);
+        if (spans.length === 0) continue;
+        const positions = samplePositions(spans, 7);
+        if (positions.length !== 7 || positions.some(meter =>
+          meter < 0 || meter >= course.distance || !spans.some(([start, end]) => start <= meter && meter <= end))) {
+          throw new Error(`技能 ${skill.id} 在赛道 ${course.id} 的采样点越界`);
+        }
+      }
+    }
+  });
+
+  test.each(['100201', '900201', '100101', '900101', '100511', '900511', '200492'])(
+    '临场技能 %s 按规则位置计算单值', id => {
+      const course = courses.find(c => c.id === 'c10606')!;
+      const skill = skills.find(s => s.id === id)!;
+      const runner = makeRunner({ skills: [skill], stats: { speed: 2200, stamina: 1600, power: 1700, guts: 1200, wisdom: 1800 } });
+      const report = ablate(course, runner);
+      const row = report.rows[0]!;
+      expect(row.activatedAtMeter).toBe(simulate(course, runner).activations[0]!.atMeter);
+      expect(report.mcDraws).toBeUndefined();
+      expect(row.positionSamples).toBeUndefined();
+      expect(row.expectedBody).toBeUndefined();
+    },
+  );
+
+  test('固定一个技能的位置时，其他技能继续采样并计算固定技能的联动平均', () => {
+    const course = courses.find(c => c.id === 'c10606')!;
+    const fixed = skills.find(s => s.id === '200492')!;
+    const random = skills.find(s => s.id === '100502121')!;
+    const meter = course.phaseBounds.lateStart + 50;
+    const runner = makeRunner({ skills: [fixed, random], stats: { speed: 2200, stamina: 1600, power: 1700, guts: 1200, wisdom: 1800 } });
+    const report = ablate(course, runner, new Map([[fixed.id, meter]]));
+    expect(report.mcDraws).toBeGreaterThan(1);
+    expect(report.rows[0]!.activatedAtMeter).toBeGreaterThanOrEqual(meter);
+    expect(report.rows[0]!.activatedAtMeter).toBeLessThan(meter + 1);
+    expect(report.rows[0]!.positionSamples).toBeUndefined();
+    expect(report.rows[0]!.expectedBody).toBeDefined();
+    expect(report.rows[1]!.positionSamples).toHaveLength(7);
+  });
+
   test('弧线大师(中山2500):7 个采样点,期望在区间内,规则取位在区间内', () => {
     const arc = skills.find(s => s.name === '弧线大师')!;
     const runner = makeRunner({

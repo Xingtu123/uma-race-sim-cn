@@ -148,7 +148,8 @@ export function activationRegions(cond: SkillCondition, course: Course): readonl
     }
     case 'finalCornerOnward': {
       const c = course.corners[course.corners.length - 1];
-      regions = c ? [[c.start, L]] : [];
+      const start = c && cond.part === 'laterHalf' ? (c.start + c.end) / 2 : c?.start;
+      regions = start === undefined ? [] : [[start, L]];
       break;
     }
     case 'thirdCornerFromEnd': {
@@ -219,6 +220,19 @@ export function activationRegions(cond: SkillCondition, course: Course): readonl
       regions = ss;
       break;
     }
+    case 'slopeExit': {
+      const from = boundOf(course, cond.fromPhase);
+      const sign = cond.direction === 'uphill' ? 1 : -1;
+      const slopes = course.slopes.filter(s => s.gradient * sign > 0);
+      regions = slopes.flatMap((slope, i) => {
+        const next = slopes[i + 1];
+        // 首个离开连续同向坡的帧；在指定阶段内必须实际经过该坡。
+        return slope.end > from && slope.end < L && (next === undefined || next.start > slope.end)
+          ? [[slope.end, slope.end] as Region]
+          : [];
+      });
+      break;
+    }
     case 'distanceRun': {
       const p = Math.min(boundOf(course, cond.base) + cond.meters, L);
       regions = [[p, p]];
@@ -237,7 +251,7 @@ export function activationRegions(cond: SkillCondition, course: Course): readonl
       break;
     }
     case 'elapsedSec':
-      regions = [[0, L]];
+      regions = [[0, cond.throughPhase === undefined ? L : phaseEndOf(course, cond.throughPhase)]];
       break;
     case 'positionPct': {
       const p = (L * cond.pct) / 100;
@@ -259,6 +273,14 @@ export function inRegion(r: Region, x: number): boolean {
   return r[0] === r[1] ? x >= r[0] : x >= r[0] && x <= r[1];
 }
 
+/** 可手动指定位置的几何区段。末脚状态和技能前提仍由模拟逐帧判定。 */
+export function manualActivationRegions(cond: SkillCondition, course: Course): readonly Region[] {
+  if (cond.kind === 'elapsedSec') return [];
+  return activationRegions(cond, course)
+    .map(([start, end]): Region => [Math.max(0, start), Math.min(end, course.distance)])
+    .filter(([start, end]) => end > start);
+}
+
 /**
  * 区段随机类技能(randomPosition)的可采样区间:activationRegions 结果中长度 > 0 的段。
  * 点条件(raceStart 等)与动态条件(lastSpurt/带 spurt 标记,起点随体力预算变化)不可枚举 → null,
@@ -278,7 +300,7 @@ export function dynamicSatisfied(cond: SkillCondition, s: FrameState): boolean {
   switch (cond.kind) {
     case 'elapsedSec':
       // v0.1 精确层仅支持基准=起步;其余基准属近似层,由数据侧标记 approx
-      return cond.base === 'start' && s.t >= cond.seconds;
+      return cond.base === 'start' && s.t >= cond.seconds && (cond.throughPhase === undefined || s.phase <= cond.throughPhase);
     case 'lastSpurt':
       return s.isSpurt;
     default:

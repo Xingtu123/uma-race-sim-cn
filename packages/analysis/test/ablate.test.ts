@@ -37,6 +37,41 @@ describe('leave-one-out 消融', () => {
   });
 });
 
+describe('手动位置的联动收益', () => {
+  const makeAccel = (id: string): SkillConfig => speedSkill(id, 0, 3, {
+    effects: [{ type: 'acceleration', value: 0.5 }],
+    condition: { kind: 'phaseAfter', phase: 2 },
+    randomPosition: true,
+  });
+
+  test('重叠加速的边际收益较低，改变位置会重算整套技能', () => {
+    const a = makeAccel('accel-a');
+    const b = makeAccel('accel-b');
+    const start = C.phaseBounds.lateStart;
+    const pins = new Map([[a.id, start], [b.id, start]]);
+    const runner = freshRunner([a, b]);
+    const alone = ablate(C, freshRunner([a]), pins);
+    const stacked = ablate(C, runner, pins);
+    expect(stacked.rows[0]!.deltaBody).toBeLessThan(alone.rows[0]!.deltaBody);
+    expect(stacked.rows[1]!.deltaBody).toBeCloseTo(stacked.rows[0]!.deltaBody, 7);
+    expect(stacked.mcDraws).toBeUndefined();
+    const shifted = ablate(C, runner, new Map([[a.id, start], [b.id, start + 300]]));
+    expect(shifted.rows[1]!.activatedAtMeter).toBeGreaterThanOrEqual(start + 300);
+    expect(shifted.rows[1]!.deltaBody).toBeLessThan(stacked.rows[1]!.deltaBody);
+    expect(shifted.rows[0]!.deltaBody).toBeGreaterThan(stacked.rows[0]!.deltaBody);
+  });
+
+  test('指定点的前提尚未满足时，不会延迟到条件满足后再发动', () => {
+    const a = makeAccel('accel-a');
+    const b: SkillConfig = { ...makeAccel('accel-b'), prereq: { usedSkillBaseIds: [a.id] } };
+    const start = C.phaseBounds.lateStart;
+    const result = ablate(C, freshRunner([a, b]), new Map([[a.id, start + 100], [b.id, start]]));
+    expect(result.rows[0]!.activated).toBe(true);
+    expect(result.rows[1]!.activated).toBe(false);
+    expect(result.rows[1]!.deltaBody).toBe(0);
+  });
+});
+
 describe('装配限制不满足的技能(标注「不生效」)', () => {
   test('限制不满足:applicable=false,收益恒 0,activated=false', () => {
     const green = speedSkill('green-off', 0.5, 0, {

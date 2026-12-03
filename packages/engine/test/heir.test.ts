@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { RARITY_LEVEL_FACTOR } from '../src/constants';
+import { activationRegions, simulate } from '../src';
 import type { SkillConfig } from '../src/types';
+import { makeRunner, TOKYO_TURF_2400 } from './fixtures';
 
 /**
  * 继承固有(900xxx,模块:技能数据库内容2):
@@ -75,5 +77,39 @@ describe('继承固有技能数据', () => {
     for (const h of heirs) {
       expect(h.cooldownSec ?? null).toBeNull();
     }
+  });
+
+  test.each(['110391', '910391'])('豪迈大力 %s 只在中盘后离开上坡时发动', id => {
+    const skill = skills.find(s => s.id === id)!;
+    const opening = { start: 75, end: 140, gradient: 1 };
+    const course = { ...TOKYO_TURF_2400, slopes: [
+      opening,
+      { start: 455, end: 500, gradient: 1 },
+      { start: 500, end: 600, gradient: 2 },
+      { start: 600, end: 640, gradient: -1 },
+    ] };
+    const runner = makeRunner({ skills: [skill] });
+    expect(activationRegions(skill.condition, course)).toEqual([[600, 600]]);
+    const result = simulate(course, runner);
+    expect(result.activations).toHaveLength(1);
+    expect(result.activations[0]!.atMeter).toBeGreaterThanOrEqual(600);
+    expect(result.activations[0]!.atMeter).toBeLessThan(603);
+    expect(simulate({ ...course, slopes: [opening] }, runner).activations).toHaveLength(0);
+  });
+
+  test('Into High Gear 继承第二段只在中盘之后离开下坡时发动', () => {
+    const skill = skills.find(s => s.id === '910081-b2')!;
+    const course = { ...TOKYO_TURF_2400, slopes: [
+      { start: 80, end: 150, gradient: -1 },
+      { start: 500, end: 650, gradient: -1 },
+    ] };
+    expect(activationRegions(skill.condition, course)).toEqual([[650, 650]]);
+  });
+
+  test('我要成为万众之爱继承第一段受开赛至少 5 秒限制', () => {
+    const skill = skills.find(s => s.id === '920681-b1')!;
+    const activation = simulate(TOKYO_TURF_2400, makeRunner({ skills: [skill] })).activations[0]!;
+    expect(activation.atSec).toBeGreaterThanOrEqual(5);
+    expect(activation.atSec).toBeLessThan(5.1);
   });
 });

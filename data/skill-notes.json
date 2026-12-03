@@ -1184,18 +1184,16 @@
    "id": "110081-b1",
    "page": "Into High Gear!",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80&track_id==10006"
+    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80&track_id==10006",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {
    "id": "110081-b2",
    "page": "Into High Gear!",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80"
+    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {
@@ -1296,9 +1294,8 @@
    "id": "110391",
    "page": "快なる剛力",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / downhillFastest),取首个变体",
-    "前置条件:phase>=1&slope==1&order_rate>=40&order_rate<=80"
+    "前置条件:phase>=1&slope==1&order_rate>=40&order_rate<=80",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {
@@ -1781,11 +1778,8 @@
    "id": "120481",
    "page": "ヤバ技☆ジャグルビート",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "前置条件:phase>=1&slope==2&order_rate>=30&order_rate<=70"
+    "前置条件:phase>=1&slope==2&order_rate>=30&order_rate<=70",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {
@@ -2881,18 +2875,16 @@
    "id": "910081-b1",
    "page": "继承技/Into High Gear!",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80&track_id==10006"
+    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80&track_id==10006",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {
    "id": "910081-b2",
    "page": "继承技/Into High Gear!",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80"
+    "前置条件:phase>=1&slope==2&order_rate>=50&order_rate<=80",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {
@@ -2955,9 +2947,8 @@
    "id": "910391",
    "page": "继承技/快なる剛力",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / downhillFastest),取首个变体",
-    "前置条件:phase>=1&slope==1&order_rate>=40&order_rate<=80"
+    "前置条件:phase>=1&slope==1&order_rate>=40&order_rate<=80",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {
@@ -3184,11 +3175,8 @@
    "id": "920481",
    "page": "继承技/ヤバ技☆ジャグルビート",
    "reasons": [
-    "slope==0(非坡道)按全场近似",
-    "slope==0(非坡道)按全场近似",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "变体锚点不同(raceStart / uphillFastest),取首个变体",
-    "前置条件:phase>=1&slope==2&order_rate>=30&order_rate<=70"
+    "前置条件:phase>=1&slope==2&order_rate>=30&order_rate<=70",
+    "按前置阶段内的同向坡道出口发动"
    ]
   },
   {

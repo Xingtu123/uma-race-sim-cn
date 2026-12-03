@@ -98,7 +98,7 @@ export type SkillEffect =
   | { readonly type: 'acceleration'; readonly value: number }
   | { readonly type: 'currentSpeed'; readonly value: number }
   | { readonly type: 'lastSpurtExtension'; readonly value: number }
-  | { readonly type: 'heal'; readonly value: number }
+  | { readonly type: 'heal'; readonly value: number; readonly expected?: boolean }
   /** 绿技能前提值:不参与比赛过程,由配置侧折算进 greenBonus */
   | { readonly type: 'passive'; readonly stat: PassiveStat; readonly value: number }
   /** v0.1 无法建模的效果(妨害/视野/横向速度等),仅保留信息 */
@@ -127,7 +127,7 @@ export type SkillCondition =
   | ({ readonly kind: 'cornerFastest'; readonly phaseFilter?: PhaseId; readonly spurt?: boolean } & RegionExtras)
   | ({ readonly kind: 'finalCorner'; readonly part?: 'laterHalf' } & RegionExtras)
   /** 最终弯道及往后(最终弯道起点直至终点) */
-  | { readonly kind: 'finalCornerOnward' }
+  | ({ readonly kind: 'finalCornerOnward'; readonly part?: 'laterHalf' } & RegionExtras)
   | { readonly kind: 'thirdCornerFromEnd' }
   | { readonly kind: 'lateCorner' }
   | { readonly kind: 'midCorner' }
@@ -138,6 +138,7 @@ export type SkillCondition =
   | { readonly kind: 'lateStraight' }
   | ({ readonly kind: 'uphillFastest'; readonly phaseFilter?: PhaseId; readonly spurt?: boolean } & RegionExtras)
   | ({ readonly kind: 'downhillFastest'; readonly phaseFilter?: PhaseId; readonly spurt?: boolean } & RegionExtras)
+  | { readonly kind: 'slopeExit'; readonly direction: 'uphill' | 'downhill'; readonly fromPhase: PhaseId }
   /** 末脚(最终冲刺)期间:动态起点(体力预算解算,≥ 终盘分界),非固定 5/6 */
   | { readonly kind: 'lastSpurt' }
   | { readonly kind: 'distanceRun'; readonly meters: number; readonly base: ConditionBase }
@@ -145,7 +146,7 @@ export type SkillCondition =
   | ({ readonly kind: 'distanceLeft'; readonly fromMeters: number; readonly toMeters: number } & RegionExtras)
   /** 行进距离百分比落在 [fromPct, toPct] 区间(触发代码 distance_rate) */
   | ({ readonly kind: 'distanceRate'; readonly fromPct: number; readonly toPct: number } & RegionExtras)
-  | { readonly kind: 'elapsedSec'; readonly seconds: number; readonly base: ConditionBase }
+  | { readonly kind: 'elapsedSec'; readonly seconds: number; readonly base: ConditionBase; readonly throughPhase?: PhaseId }
   | { readonly kind: 'positionPct'; readonly pct: number };
 
 /** 一次技能发动记录(供 prereq 计数器与「需已发动某技能」判定) */
@@ -252,6 +253,8 @@ export interface SkillConfig {
    * 消融时按位置采样求期望(见 analysis ablate);false/缺省 = 条件满足即发动,无需采样。
    */
   readonly randomPosition?: boolean;
+  /** 标记名次、阻挡等在单马模型中按成立处理的临场条件。 */
+  readonly conditionalPosition?: boolean;
   /** 绿技能发动数分档:simulate 开头按当前生效绿技能数展开成普通 effects(见 ScaleByGreen) */
   readonly scaleByGreen?: ScaleByGreen;
 }
@@ -369,6 +372,8 @@ export interface Activation {
 }
 
 export interface SimOptions {
+  /** 批量计算收益时可省略逐帧数组，保留冲线时间和发动记录。 */
+  readonly recordTrajectory?: boolean;
   /**
    * 体力探针模式:体力可降至负值、不进入温存(用于计算"不温存跑完全程所需 HP",
    * 即 614tools 耐力计算器的温存回避线口径)。exhaustedAtMeter 仍记录首次归零位置。
@@ -379,6 +384,10 @@ export interface SimOptions {
    * 仍受装配限制约束);后续发动照常按冷却规则衔接。未指定的技能按条件规则发动。
    */
   readonly positionOverrides?: ReadonlyMap<string, number>;
+  /** 收益采样点。首次发动须留在抽中的合法区段，且满足可模拟的动态条件与前提。 */
+  readonly sampledPositions?: ReadonlyMap<string, number>;
+  /** 手动指定首次发动位置(米)。到达时仍须满足区段、动态条件、装配限制及前提。 */
+  readonly manualPositions?: ReadonlyMap<string, number>;
   /**
    * 消融「只去掉效果、保留发动」:这些技能照常判定条件/前提并记入发动史(供其他技能的
    * prereq 计数),但不施加任何效果(不改速度/体力/属性)。用于把单项收益从「前置连带」里
