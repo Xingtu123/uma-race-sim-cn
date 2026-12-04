@@ -1,9 +1,10 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import type { AblationReport } from '@uma-race-sim/analysis';
+import type { AblationReport, ConditionalRates } from '@uma-race-sim/analysis';
 import type { Course } from '@uma-race-sim/engine';
 import { ActivationPosition } from './ActivationPosition';
 import { SkillBadge } from './SkillBadge';
-import { SKILLS, describeCondition, describeEffects, describePrereq, describeRestriction, describeUndetermined, precisionDetail, precisionLabel } from '../lib/sim';
+import { SKILLS, describeCondition, describeEffects, describePrereq, describeRestriction, describeUndetermined, precisionDetail, precisionLabel, skillsForIds } from '../lib/sim';
+import { baseSkillId, skillBranches, type CharacterGoldSkill } from '../lib/characters';
 
 const signed = (v: number, digits: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(digits)}`;
 
@@ -12,13 +13,22 @@ interface Props {
   report: AblationReport;
   course: Course;
   manualPositions: ReadonlyMap<string, number>;
+  characterGold?: readonly CharacterGoldSkill[];
+  conditionalRates?: ConditionalRates;
+  onEvolutionSelect: (goldId: string, routeId: string) => boolean;
   onPositionChange: (id: string, meter: number | undefined) => void;
 }
 
-export function AblationTable({ report, course, manualPositions, onPositionChange }: Props): JSX.Element {
-  const rows = [...report.rows].sort((a, b) => (b.expectedBody ?? b.deltaBody) - (a.expectedBody ?? a.deltaBody));
+export function AblationTable({ report, course, manualPositions, characterGold, conditionalRates, onEvolutionSelect, onPositionChange }: Props): JSX.Element {
   const order = report.rows; // 与赛道条编号一致
+  const [sort, setSort] = useState<'ascending' | 'descending' | 'none'>('none');
+  const rows = sort === 'none' ? order : [...order].sort((a, b) => {
+    const difference = (a.expectedBody ?? a.deltaBody) - (b.expectedBody ?? b.deltaBody);
+    return sort === 'ascending' ? difference : -difference;
+  });
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [evolutionMenu, setEvolutionMenu] = useState<string>();
+  const [evolutionError, setEvolutionError] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -40,6 +50,8 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
   const sumExpBody = report.sumExpectedBody ?? 0;
   const sumExpSec = report.sumExpectedSec ?? 0;
   const totalExpSec = report.totalExpectedSec ?? 0;
+  const conditionalReference = conditionalRates === undefined &&
+    skillsForIds(order.map(row => row.skillId)).some(skill => skill.conditionalPosition);
 
   return (
     <div className="ablation-content">
@@ -54,7 +66,19 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
             <th>技能</th>
             <th className="left">发动条件 / 效果</th>
             <th>参考发动位置</th>
-            <th>马身收益</th>
+            <th scope="col" aria-sort={sort}>
+              <span className="ablation-sort">
+                马身收益
+                <span className="ablation-sort-buttons">
+                  <button type="button" aria-label="马身收益升序" aria-pressed={sort === 'ascending'}
+                    title={sort === 'ascending' ? '恢复添加顺序' : '从低到高排序'}
+                    onClick={() => setSort(sort === 'ascending' ? 'none' : 'ascending')}>▲</button>
+                  <button type="button" aria-label="马身收益降序" aria-pressed={sort === 'descending'}
+                    title={sort === 'descending' ? '恢复添加顺序' : '从高到低排序'}
+                    onClick={() => setSort(sort === 'descending' ? 'none' : 'descending')}>▼</button>
+                </span>
+              </span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -72,11 +96,42 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
             const need = skill !== undefined ? describeRestriction(skill) : '';
             const cond = skill !== undefined ? describeUndetermined(skill) : '';
             const manualMeter = manualPositions.get(r.skillId);
+            const baseId = baseSkillId(r.skillId);
+            const gold = characterGold?.find(entry => entry.evolutions.length > 0 &&
+              (entry.id === baseId || entry.evolutions.includes(baseId)));
+            const firstBranch = order.find(row => baseSkillId(row.skillId) === baseId)?.skillId === r.skillId;
             return (
               <Fragment key={r.skillId}>
                 <tr className={r.applicable ? undefined : 'row-off'}>
                   <td>{idx}</td>
                   <td>
+                    {gold !== undefined && firstBranch && (
+                      <span className="evolution-controls">
+                        <button type="button" className="skill-action" aria-expanded={evolutionMenu === r.skillId}
+                          aria-label={`${r.name} 选择进化`}
+                          onClick={() => { setEvolutionMenu(evolutionMenu === r.skillId ? undefined : r.skillId); setEvolutionError(false); }}>
+                          {baseId === gold.id ? '进化' : '改进化'}
+                        </button>
+                        {evolutionMenu === r.skillId && (
+                          <span className="evolution-routes">
+                            {[gold.id, ...gold.evolutions].filter(id => id !== baseId).map(id => {
+                              const variants = skillsForIds(skillBranches(id));
+                              const route = variants[0];
+                              if (route === undefined) return null;
+                              const name = route.name.replace(/\([12]\)$/, '');
+                              return (
+                                <SkillBadge key={id} skill={route} variants={variants}
+                                  name={id === gold.id ? `还原 ${name}` : name} onActivate={() => {
+                                  if (onEvolutionSelect(gold.id, id)) setEvolutionMenu(undefined);
+                                  else setEvolutionError(true);
+                                }} />
+                              );
+                            })}
+                            {evolutionError && <span role="status" className="meta">请先腾出技能栏空间</span>}
+                          </span>
+                        )}
+                      </span>
+                    )}
                     {skill === undefined ? r.name : <SkillBadge skill={skill} />}
                     {skill !== undefined && (
                       <span className={`badge ${manualMeter === undefined ? skill.precision : 'cn'}`} title={precisionDetail(skill)}>
@@ -167,8 +222,8 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
                           onClick={() => setExpanded(open ? null : r.skillId)}
                           title="在候选区间取多个发动位置，点击展开逐位置收益"
                         >
-                          {signed(body, 2)}（平均{open ? '▲' : '▼'}）
-                        </button> : <span>{signed(body, 2)}（联动平均）</span>}
+                          {signed(body, 2)}（{skill?.conditionalPosition && conditionalRates === undefined ? '参考' : '平均'}{open ? '▲' : '▼'}）
+                        </button> : <span>{signed(body, 2)}（{skill?.conditionalPosition && conditionalRates === undefined ? '临场参考' : '联动平均'}）</span>}
                         <div className="meta">
                           区间 {signed(r.bodyRange![0], 2)} ~ {signed(r.bodyRange![1], 2)}
                         </div>
@@ -187,7 +242,7 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
                       </>
                     ) : (
                       <span title={manualPositions.size > 0 ? '当前手动情景下的单项边际收益' : '按技能规则发动的单项边际收益'}>
-                        {signed(r.deltaBody, 2)}
+                        {signed(r.deltaBody, 2)}{skill?.conditionalPosition && conditionalRates === undefined ? '（临场参考）' : ''}
                       </span>
                     )}
                   </td>
@@ -196,7 +251,7 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
                   <tr className="sample-row">
                     <td colSpan={5}>
                       <div className="meta" style={{ padding: '2px 8px' }}>
-                        逐次发动(只去掉这一次的效果,其余各次照常生效):
+                        逐次发动（保留回复，只移除这一次的其他效果）
                         {r.firingSamples!.map(f => (
                           <span key={f.index} style={{ marginLeft: 10, whiteSpace: 'nowrap' }}>
                             第{f.index}次 {Math.round(f.atMeter)}m({f.atSec.toFixed(1)}s) →{' '}
@@ -236,13 +291,13 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
             {report.mcDraws !== undefined && report.totalExpectedBody !== undefined ? (
               <>
                 <tr>
-                  <td colSpan={4}>Σ 单项平均收益（联合抽样 {report.mcDraws} 组）</td>
+                  <td colSpan={4}>Σ 单项{conditionalReference ? '参考' : '平均'}收益（联合模拟 {report.mcDraws} 组）</td>
                   <td>
                     {signed(sumExpBody, 2)} 马身({signed(sumExpSec, 3)}s)
                   </td>
                 </tr>
                 <tr>
-                  <td colSpan={4}>整套技能平均收益</td>
+                  <td colSpan={4}>整套技能{conditionalReference ? '参考' : '平均'}收益</td>
                   <td>
                     {signed(report.totalExpectedBody, 2)} 马身({signed(totalExpSec, 3)}s
                     )
@@ -256,7 +311,7 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
                   <td>{signed(report.sumDeltaBody ?? 0, 2)} 马身({signed(report.sumDeltaSec, 3)}s)</td>
                 </tr>
                 <tr>
-                  <td colSpan={4}>实测总收益(无技能 − 全技能)</td>
+                  <td colSpan={4}>{conditionalReference ? '参考总收益' : '总收益'}（无技能 − 全技能）</td>
                   <td>{signed(report.totalDeltaBody, 2)} 马身({signed(report.totalDeltaSec, 3)}s)</td>
                 </tr>
               </>
@@ -266,13 +321,13 @@ export function AblationTable({ report, course, manualPositions, onPositionChang
       </table>
       </div>
       <p className="note">
-        收益 = 只去掉该技能的效果(它照常发动、仍算进别的技能的前提)后,完赛变慢的幅度(马身 = 米差/2.5)。
+        计算马身收益时，对照组保留正向体力回复和技能发动记录，只移除该技能的其他效果。纯回复技能的马身收益为 0，回复量仍计入体力曲线和耐力判定。
         绿底「存速 +x」= 进入末脚那一帧该项速度加成仍在生效:它把起步速度抬高了 x,终盘加速段(约 10s)因此缩短,
         所以同样数值越靠近末脚起点收益越大;在末脚起点之后才发动、又在爬到原上限前结束的技能,加速段会把它吃掉(收益≈0)。
-        所以回复/耐力类技能在体力不吃紧时显示 +0.00 是正常的;标「被依赖」的技能,从牌组里删掉才会连带失去依赖它的技能。
+        标「被依赖」的技能，从牌组里删掉会连带失去依赖它的技能。
         Σ单项 ≠ 总收益属正常:技能间存在交互。
         手动指定位置时，仍须满足当时的末脚状态和技能前提。带冷却技能的后续发动按原规则判定。
-        「平均」来自随机位置技能的多组模拟。名次、阻挡等临场条件按成立处理，临场技能本身沿用规则取位。
+        「平均」来自多组模拟。临场技能默认只参考一次发动，可在左侧设置首次与再发动的情景概率。图中发动标记和「逐次」使用参考轨迹。
         固定位置技能也会随其他技能的发动位置产生联动区间。赛道条显示一条参考轨迹。
         同场多次发动的技能(带冷却)标「逐次」,点击展开每一次各值多少马身。
       </p>

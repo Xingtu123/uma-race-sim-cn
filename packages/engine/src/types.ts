@@ -1,8 +1,9 @@
 /** 比赛阶段:0=序盘 1=中盘 2=终盘 3=最终冲刺(末脚) */
 export type PhaseId = 0 | 1 | 2 | 3;
 
-/** 跑法:nige=逃 senko=先 sashi=差 oikomi=追 */
-export type Tactic = 'nige' | 'senko' | 'sashi' | 'oikomi';
+/** 跑法:oonige=大逃 nige=逃 senko=先 sashi=差 oikomi=追 */
+export type Tactic = 'oonige' | 'nige' | 'senko' | 'sashi' | 'oikomi';
+export type RunawayCompetition = 'none' | 'normal' | 'rushed';
 
 export type Aptitude = 'S' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 
@@ -10,6 +11,7 @@ export type Aptitude = 'S' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export type Motivation = 'best' | 'good' | 'normal' | 'bad' | 'worst';
 
 export interface Corner {
+  /** 赛程中的区段序号。游戏的 1–4 号弯道由 courseCornerNumber 计算。 */
   readonly n: number;
   readonly start: number;
   readonly end: number;
@@ -273,7 +275,7 @@ export type Season = 1 | 2 | 3 | 4 | 5;
  * 触发代码里同一支(& 连接)的多条限定都落在这里。
  */
 export interface RestrictionClause {
-  /** 脚质(大逃并入逃马) */
+  /** 脚质限制。大逃同样满足游戏数据中的逃马条件。 */
   readonly tactics?: readonly Tactic[];
   readonly distanceTypes?: readonly ('short' | 'mile' | 'mid' | 'long')[];
   readonly surfaces?: readonly ('turf' | 'dirt')[];
@@ -339,6 +341,10 @@ export interface RunnerConfig {
   /** 绿技能提供的前提值(不参与软上限/干劲,仅按面板口径加算) */
   readonly greenBonus: Readonly<Partial<Stats>>;
   readonly tactic: Tactic;
+  /** 单马场景中假定另一匹大逃在 150 米附近与本马争位。 */
+  readonly runawayCompetition?: RunawayCompetition;
+  /** 大逃争位时长使用的跑法适性，缺省为 A。 */
+  readonly runawayAptitude?: Aptitude;
   readonly distanceAptitude: Aptitude;
   readonly surfaceAptitude: Aptitude;
   readonly motivation: Motivation;
@@ -372,6 +378,8 @@ export interface Activation {
 }
 
 export interface SimOptions {
+  /** 临场条件技能在本次模拟中允许发动的次数。缺省只计算一次参考发动。 */
+  readonly conditionalActivationLimits?: ReadonlyMap<string, number>;
   /** 批量计算收益时可省略逐帧数组，保留冲线时间和发动记录。 */
   readonly recordTrajectory?: boolean;
   /**
@@ -401,12 +409,22 @@ export interface SimOptions {
    * 总量是「去掉整条技能」,逐次量是「只去掉这一次」—— 两者可对照,看哪一次在挣钱。
    */
   readonly inertFirings?: ReadonlyMap<string, ReadonlySet<number>>;
+  /** 消融时保留正向体力回复，其他被消融的效果照常去掉。 */
+  readonly retainRecovery?: boolean;
 }
 
 export interface SimResult {
+  readonly runawayCompetition?: {
+    readonly startMeter: number;
+    readonly endMeter: number;
+    readonly durationSec: number;
+    readonly hpSpent: number;
+    /** 同一段实际速度下，单由争位耗体倍率增加的 HP。 */
+    readonly extraHp: number;
+  };
   /** 完赛时间(秒,冲线帧线性插值) */
   readonly finishTimeSec: number;
-  /** 末脚目标速度(m/s,有效属性口径);马身差换算基准(614tools 口径) */
+  /** 满速末脚目标速度(m/s,有效属性口径);马身差换算基准(614tools 口径) */
   readonly spurtTargetSpeed: number;
   /**
    * 末脚(最终冲刺)起点:位置(米)。体力充足时 = 终盘分界,体力不足时由 HP 预算解算推迟;

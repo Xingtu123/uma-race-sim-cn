@@ -1,8 +1,27 @@
 import { describe, expect, test } from 'vitest';
-import { activationRegions, inRegion, straightGaps } from '../src/conditions';
+import { activationRegions, courseCornerNumber, inRegion, straightGaps } from '../src/conditions';
 import { TOKYO_TURF_2400 as C } from './fixtures';
 
 describe('发动条件 → 可发动区间(静态预解析)', () => {
+  test('只有两个弯的赛道按游戏编号显示 3、4 号弯', () => {
+    const corners = C.corners.slice(-2);
+    const course = { ...C, corners };
+    expect(corners.map((_, index) => courseCornerNumber(index, corners.length))).toEqual([3, 4]);
+    expect(activationRegions({ kind: 'cornerN', n: 1 }, course)).toEqual([]);
+    expect(activationRegions({ kind: 'cornerN', n: 3 }, course)).toEqual([[1230, 1470]]);
+  });
+
+  test('超过四个弯时，固定编号条件覆盖两圈符合的弯道', () => {
+    const corners = [
+      { n: 1, start: 100, end: 246 }, { n: 2, start: 246, end: 496 },
+      { n: 3, start: 875, end: 1125 }, { n: 4, start: 1125, end: 1375 },
+      { n: 5, start: 1700, end: 1950 }, { n: 6, start: 1950, end: 2190 },
+    ];
+    const course = { ...C, corners };
+    expect(corners.map((_, index) => courseCornerNumber(index, corners.length))).toEqual([3, 4, 1, 2, 3, 4]);
+    expect(activationRegions({ kind: 'cornerN', n: 3 }, course)).toEqual([[100, 246], [1700, 1950]]);
+    expect(activationRegions({ kind: 'finalCorner' }, course)).toEqual([[1950, 2190]]);
+  });
   test('弯道最快 → 全部弯道(一次性技能命中首段;带冷却技能逐段再发动)', () => {
     expect(activationRegions({ kind: 'cornerFastest' }, C)).toEqual([[160, 420], [620, 830], [1230, 1470], [1760, 1980]]);
   });

@@ -37,6 +37,7 @@ export function aptitudeIndex(a: Aptitude): number {
 
 /** 跑法×阶段 目标速度系数(列=序/中/终;最终盘同终盘,末脚速度另行计算) */
 export const SPEED_PHASE_RATIO: Readonly<Record<Tactic, readonly [number, number, number]>> = {
+  oonige: [1.063, 0.962, 0.950],
   nige: [1.0, 0.98, 0.962],
   senko: [0.978, 0.991, 0.975],
   sashi: [0.938, 0.998, 0.994],
@@ -45,6 +46,7 @@ export const SPEED_PHASE_RATIO: Readonly<Record<Tactic, readonly [number, number
 
 /** 跑法×阶段 加速度系数 */
 export const ACCEL_PHASE_RATIO: Readonly<Record<Tactic, readonly [number, number, number]>> = {
+  oonige: [1.170, 0.940, 0.956],
   nige: [1.0, 1.0, 0.996],
   senko: [0.985, 1.0, 0.996],
   sashi: [0.975, 1.0, 1.0],
@@ -53,6 +55,7 @@ export const ACCEL_PHASE_RATIO: Readonly<Record<Tactic, readonly [number, number
 
 /** 跑法对体力上限的系数 */
 export const HP_STRATEGY_COEF: Readonly<Record<Tactic, number>> = {
+  oonige: 0.86,
   nige: 0.95,
   senko: 0.89,
   sashi: 1.0,
@@ -108,11 +111,14 @@ export const STAT_SOFT_CAP = 1200;
  * 逃[.26,.23,.19,.16] 先[.21,.21,.21,.21] 差[.19,.18,.23,.24] 追[.15,.17,.25,.27](序/中/终/最终)
  */
 export const WISDOM_BASE_MULT: Readonly<Record<Tactic, readonly [number, number, number, number]>> = {
+  oonige: [0.26, 0.23, 0.19, 0.16],
   nige: [0.26, 0.23, 0.19, 0.16],
   senko: [0.21, 0.21, 0.21, 0.21],
   sashi: [0.19, 0.18, 0.23, 0.24],
   oikomi: [0.15, 0.17, 0.25, 0.27],
 };
+
+export const RUNAWAY_APTITUDE_DURATION_MOD = [1.1, 1, 0.85, 0.75, 0.6, 0.4, 0.2, 0.1] as const;
 
 /** 赛道补正对有效速度的乘数(614tools xe:最大=1.2,标准/无=1) */
 export const COURSE_FIX_MAX = 1.2;

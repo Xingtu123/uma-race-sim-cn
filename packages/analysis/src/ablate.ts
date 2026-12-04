@@ -1,5 +1,5 @@
-import { activationRegions, BODY_LENGTH_METERS, simulate, skillApplicable } from '@uma-race-sim/engine';
-import type { Course, Region, RunnerConfig, SimResult, SkillConfig } from '@uma-race-sim/engine';
+import { activationRegions, BODY_LENGTH_METERS, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
+import type { Course, Region, RunnerConfig, SimOptions, SimResult, SkillConfig } from '@uma-race-sim/engine';
 
 /** 区段随机类技能的期望位置采样数(在满足区段全长上均匀取点;用于逐位置明细) */
 export const POSITION_SAMPLES = 7;
@@ -7,6 +7,44 @@ export const POSITION_SAMPLES = 7;
 const MC_DRAWS_MAX = 24;
 /** 联合蒙特卡洛抽样组数下限 */
 const MC_DRAWS_MIN = 8;
+
+export interface ConditionalRates {
+  /** 整场至少能发动一次的情景概率，0–100。 */
+  readonly first: number;
+  /** 成功发动后还有一次合法机会且临场条件再次成立的情景概率，0–100。 */
+  readonly repeat: number;
+}
+
+/** 按首次成功概率和给定已发动后的继续概率，把分位映射到可发动次数。 */
+export function conditionalActivationCount(u: number, rates: ConditionalRates): number {
+  const first = rates.first / 100;
+  const repeat = rates.repeat / 100;
+  if (u >= first) return 0;
+  if (repeat === 0) return 1;
+  if (repeat === 1 || u === 0) return Infinity;
+  return Math.ceil(Math.log(u / first) / Math.log(repeat));
+}
+
+/** 按技能和样本数稳定洗牌，避免不同临场技能在同一组总是同时成功。 */
+export function conditionalActivationDraws(
+  skills: RunnerConfig['skills'], count: number, rates: ConditionalRates,
+): Array<Map<string, number>> {
+  const draws = Array.from({ length: count }, () => new Map<string, number>());
+  for (const skill of skills) {
+    if (!skill.conditionalPosition) continue;
+    let seed = [...skill.id].reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16777619), 2166136261);
+    const strata = Array.from({ length: count }, (_, i) => i);
+    for (let i = count - 1; i > 0; i--) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const j = Math.floor(seed / 4294967296 * (i + 1));
+      [strata[i], strata[j]] = [strata[j]!, strata[i]!];
+    }
+    for (const [i, draw] of draws.entries()) {
+      draw.set(skill.id, conditionalActivationCount((strata[i]! + 0.5) / count, rates));
+    }
+  }
+  return draws;
+}
 
 /** 同场多次发动的技能的「逐次」收益拆分(带冷却技能,如 先走一步！:开赛10s + 冷却30s) */
 export interface FiringSample {
@@ -166,31 +204,44 @@ export function samplingSpans(skill: SkillConfig, course: Course, reference: Sim
  * 2. 联合蒙特卡洛期望(方案二):所有随机位置技能的发动位置联合拉丁超立方抽样
  *    (确定性、可复现),每组下跑全技能与逐技能 leave-one-out——
  *    Σ 单项与实测总收益的期望口径均来自联合随机环境,含技能间随机耦合。
- * 仅有临场条件的技能沿用规则取位，随其他随机技能一起计算联动。
+ * 临场技能默认按规则取位显示一次参考发动，配置概率后与随机位置联合计算。
  */
-export function ablate(course: Course, runner: RunnerConfig, manualPositions?: ReadonlyMap<string, number>): AblationReport {
+export function ablate(
+  course: Course, runner: RunnerConfig, manualPositions?: ReadonlyMap<string, number>, conditionalRates?: ConditionalRates,
+): AblationReport {
   const full = simulate(course, runner, { manualPositions });
   const none = simulate(course, { ...runner, skills: [] }, { recordTrajectory: false });
   // 马身差换算基准 = 末脚(冲刺)目标速度(614tools 口径)
   const endV = full.spurtTargetSpeed;
 
   const applicableSkills = runner.skills.filter(s => s.precision !== 'unsupported' && skillApplicable(s, course, runner));
+  const recoveryBaseline = applicableSkills.some(skill => skill.effects.some(isPositiveRecovery))
+    ? new Set(applicableSkills.map(skill => skill.id)) : undefined;
+  const totalBaselineTime = (options: SimOptions): number => recoveryBaseline === undefined
+    ? none.finishTimeSec
+    : simulate(course, runner, {
+      ...options, recordTrajectory: false, inertSkills: recoveryBaseline, retainRecovery: true,
+    }).finishTimeSec;
+  const conditionalSkills = applicableSkills.filter(skill => skill.conditionalPosition);
+  const conditional = conditionalRates !== undefined && conditionalSkills.length > 0;
   const sampledSpans = new Map(applicableSkills
     .filter(s => !manualPositions?.has(s.id))
     .map(s => [s.id, samplingSpans(s, course, full)] as const)
     .filter(([, spans]) => spans.length > 0));
   const mcDraws =
-    sampledSpans.size > 0 ? Math.max(MC_DRAWS_MIN, Math.min(MC_DRAWS_MAX, Math.round(240 / (applicableSkills.length + 1)))) : undefined;
+    conditional && conditionalSkills.length > 1 ? 48 : sampledSpans.size > 0
+      ? Math.max(MC_DRAWS_MIN, Math.min(MC_DRAWS_MAX, Math.round(240 / (applicableSkills.length + 1)))) : undefined;
+  const drawCount = mcDraws ?? (conditional ? 1 : undefined);
 
   // 联合抽样表:第 d 组、第 i 个随机技能 → 发动位置(拉丁超立方:每组每技能各占一个分层)
   const drawTable: Array<Map<string, number>> = [];
-  if (mcDraws !== undefined) {
+  if (drawCount !== undefined) {
     const entries = [...sampledSpans];
-    for (let d = 0; d < mcDraws; d++) {
+    for (let d = 0; d < drawCount; d++) {
       const map = new Map<string, number>();
       entries.forEach(([id, spans], i) => {
         const phi = ((i + 1) * 0.6180339887498949) % 1;
-        const u = (((d + 0.5) / mcDraws + phi) % 1 + 1) % 1;
+        const u = (((d + 0.5) / drawCount + phi) % 1 + 1) % 1;
         map.set(id, quantileToMeter(spans, u));
       });
       drawTable.push(map);
@@ -198,25 +249,48 @@ export function ablate(course: Course, runner: RunnerConfig, manualPositions?: R
   }
 
   // 联合 MC:每组跑全技能(所有随机技能强制到本组位置)与逐技能 leave-one-out
-  const totals: number[] = [];
-  const marginals = new Map(applicableSkills.map(skill => [skill.id, [] as number[]]));
-  if (mcDraws !== undefined) {
-    for (let d = 0; d < mcDraws; d++) {
-      const ov = drawTable[d]!;
-      const fullD = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false });
-      totals.push(none.finishTimeSec - fullD.finishTimeSec);
-      for (const [id, values] of marginals) {
-        const withoutD = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false, inertSkills: new Set([id]) });
-        // 该技能在联合随机环境 d 下的边际贡献 = 去掉它后变慢的幅度(其余随机技能保持本组位置)
-        values.push(withoutD.finishTimeSec - fullD.finishTimeSec);
+  type WeightedTime = { time: number; weight: number };
+  const totals: WeightedTime[] = [];
+  const marginals = new Map(applicableSkills.map(skill => [skill.id, [] as WeightedTime[]]));
+  if (drawCount !== undefined) {
+    const limits = conditionalRates !== undefined && conditionalSkills.length > 1
+      ? conditionalActivationDraws(applicableSkills, drawCount, conditionalRates) : undefined;
+    for (let d = 0; d < drawCount; d++) {
+      const options = { sampledPositions: drawTable[d]!, manualPositions, recordTrajectory: false };
+      const measure = (weight: number, activationLimits?: ReadonlyMap<string, number>, reference?: SimResult): void => {
+        const scenario = { ...options, conditionalActivationLimits: activationLimits };
+        const fullD = reference ?? simulate(course, runner, scenario);
+        totals.push({ time: totalBaselineTime(scenario) - fullD.finishTimeSec, weight });
+        for (const [id, values] of marginals) {
+          const withoutD = simulate(course, runner, { ...scenario, inertSkills: new Set([id]), retainRecovery: true });
+          values.push({ time: withoutD.finishTimeSec - fullD.finishTimeSec, weight });
+        }
+      };
+      if (conditionalRates !== undefined && conditionalSkills.length === 1) {
+        const skillId = conditionalSkills[0]!.id;
+        let weight = conditionalRates.first / 100;
+        const repeat = conditionalRates.repeat / 100;
+        if (weight < 1) measure(1 - weight, new Map([[skillId, 0]]));
+        if (weight === 0) continue;
+        const maxLimit = new Map([[skillId, repeat === 0 ? 1 : Infinity]]);
+        const fullD = simulate(course, runner, { ...options, conditionalActivationLimits: maxLimit });
+        const count = fullD.activations.filter(activation => activation.skillId === skillId).length;
+        for (let limit = 1; limit < count && repeat < 1 && weight > 0; limit++) {
+          measure(weight * (1 - repeat), new Map([[skillId, limit]]));
+          weight *= repeat;
+        }
+        if (weight > 0) measure(weight, maxLimit, fullD);
+      } else {
+        measure(1, limits?.[d]);
       }
     }
   }
-  const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const mean = (xs: readonly WeightedTime[]): number =>
+    xs.reduce((sum, sample) => sum + sample.time * sample.weight, 0) / xs.reduce((sum, sample) => sum + sample.weight, 0);
   const totalExpectedSec = totals.length > 0 ? mean(totals) : undefined;
   const totalExpectedCI =
-    totals.length > 1
-      ? 1.96 * Math.sqrt(totals.reduce((a, v) => a + (v - totalExpectedSec!) ** 2, 0) / (totals.length - 1)) / Math.sqrt(totals.length)
+    totals.length > 1 && (!conditional || conditionalSkills.length !== 1)
+      ? 1.96 * Math.sqrt(totals.reduce((a, v) => a + (v.time - totalExpectedSec!) ** 2, 0) / (totals.length - 1)) / Math.sqrt(totals.length)
       : 0;
 
   /**
@@ -285,7 +359,7 @@ export function ablate(course: Course, runner: RunnerConfig, manualPositions?: R
     // 常时被动(绿技能):无发动点,常时生效(引擎已并入起跑属性),视为已发动
     const isPassiveRaceStart =
       applicable && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') && skill.condition?.kind === 'raceStart';
-    const without = simulate(course, runner, { manualPositions, inertSkills: new Set([skill.id]) });
+    const without = simulate(course, runner, { manualPositions, inertSkills: new Set([skill.id]), retainRecovery: true });
     const acts = full.activations.filter(a => a.skillId === skill.id);
     const deltaSec = without.finishTimeSec - full.finishTimeSec;
     const deltaMeter = deltaSec * endV;
@@ -298,7 +372,9 @@ export function ablate(course: Course, runner: RunnerConfig, manualPositions?: R
       positionSamples = samplePositions(spans, POSITION_SAMPLES).map(meter => {
         const ov = new Map([[skill.id, meter]]);
         const forced = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false });
-        const forcedWithout = simulate(course, runner, { sampledPositions: ov, manualPositions, recordTrajectory: false, inertSkills: new Set([skill.id]) });
+        const forcedWithout = simulate(course, runner, {
+          sampledPositions: ov, manualPositions, recordTrajectory: false, inertSkills: new Set([skill.id]), retainRecovery: true,
+        });
         return {
           meter: Math.round(meter),
           deltaBody: ((forcedWithout.finishTimeSec - forced.finishTimeSec) * endV) / BODY_LENGTH_METERS,
@@ -309,8 +385,8 @@ export function ablate(course: Course, runner: RunnerConfig, manualPositions?: R
     if (secs !== undefined && secs.length > 0) {
       expectedBody = (mean(secs) * endV) / BODY_LENGTH_METERS;
       bodyRange = [
-        (Math.min(...secs) * endV) / BODY_LENGTH_METERS,
-        (Math.max(...secs) * endV) / BODY_LENGTH_METERS,
+        (Math.min(...secs.map(sample => sample.time)) * endV) / BODY_LENGTH_METERS,
+        (Math.max(...secs.map(sample => sample.time)) * endV) / BODY_LENGTH_METERS,
       ];
     }
 
@@ -318,7 +394,9 @@ export function ablate(course: Course, runner: RunnerConfig, manualPositions?: R
     const firingSamples: FiringSample[] | undefined =
       acts.length > 1 && !isPassiveRaceStart
         ? acts.map((a, i) => {
-            const withoutI = simulate(course, runner, { manualPositions, inertFirings: new Map([[skill.id, new Set([i])]]) });
+            const withoutI = simulate(course, runner, {
+              manualPositions, inertFirings: new Map([[skill.id, new Set([i])]]), retainRecovery: true,
+            });
             return {
               index: i + 1,
               atMeter: a.atMeter,
@@ -350,7 +428,7 @@ export function ablate(course: Course, runner: RunnerConfig, manualPositions?: R
     };
   });
 
-  const totalDeltaSec = none.finishTimeSec - full.finishTimeSec;
+  const totalDeltaSec = totalBaselineTime({ manualPositions }) - full.finishTimeSec;
   const sumDeltaSec = rows.reduce((a, r) => a + r.deltaSec, 0);
   // 马身换算统一用末脚冲刺目标速度(与逐行一致;UI 不得再用粗略 20m/s,否则与行内对不上)
   const toBody = (secs: number): number => (secs * endV) / BODY_LENGTH_METERS;
@@ -368,9 +446,9 @@ export function ablate(course: Course, runner: RunnerConfig, manualPositions?: R
     /** 各合计的马身口径(与逐行同一换算):总收益 / Σ规则 / Σ期望 / 总期望 */
     totalDeltaBody: toBody(totalDeltaSec),
     sumDeltaBody: toBody(sumDeltaSec),
-    ...(mcDraws !== undefined
+    ...(drawCount !== undefined
       ? {
-          mcDraws,
+          mcDraws: drawCount,
           sumExpectedSec,
           ...(totalExpectedSec !== undefined
             ? { totalExpectedSec, totalExpectedCI, totalExpectedBody: toBody(totalExpectedSec) }

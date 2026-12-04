@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Course, RunnerConfig, SkillEffect } from '@uma-race-sim/engine';
+import type { ConditionalRates } from '@uma-race-sim/analysis';
 import { discountedSkillPoints, HINT_DISCOUNTS, isHintLevel, SKILL_POINTS, type HintLevel, type HintLevels } from '../lib/skillPoints';
 import { RANKING_POSITION_STEP_M, rankSkills, type RankedSkill } from '../lib/skillRanking';
 import { MAX_SELECTED_SKILLS, RARITY_LABEL, rarityGroup } from '../lib/sim';
@@ -33,28 +34,46 @@ interface Props {
   runner: RunnerConfig;
   selected: readonly string[];
   hintLevels: HintLevels;
+  conditionalRates?: ConditionalRates;
   onHintChange: (id: string, level: HintLevel) => void;
-  onAdd: (ids: readonly string[]) => void;
+  onAdd?: (ids: readonly string[]) => void;
 }
 
-export function SkillRanking({ course, runner, selected, hintLevels, onHintChange, onAdd }: Props): JSX.Element {
+interface RankingResult {
+  course: Course;
+  runner: RunnerConfig;
+  conditionalRates?: ConditionalRates;
+  rows: RankedSkill[];
+  complete: boolean;
+}
+
+export function SkillRanking({ course, runner, selected, hintLevels, conditionalRates, onHintChange, onAdd }: Props): JSX.Element {
   const [enabled, setEnabled] = useState(false);
-  const [result, setResult] = useState<{ course: Course; runner: RunnerConfig; rows: RankedSkill[]; complete: boolean } | null>(null);
+  const [result, setResult] = useState<RankingResult | null>(null);
+  const completed = useRef(new WeakMap<RunnerConfig, RankingResult>());
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [query, setQuery] = useState('');
-  const [rarity, setRarity] = useState<keyof typeof RARITY_LABEL | 'all'>('all');
+  const [rarity, setRarity] = useState<keyof typeof RARITY_LABEL | 'all' | 'purchasable'>('all');
   const [effect, setEffect] = useState<keyof typeof EFFECT_GROUPS | 'all'>('all');
   const [sortOrder, setSortOrder] = useState<SortOrder>('meanBodies');
 
   useEffect(() => {
     if (!enabled) return;
-    const remaining = rankSkills(course, runner);
+    const cache = completed.current;
+    const cached = cache.get(runner);
+    if (cached?.course === course && cached.conditionalRates === conditionalRates) {
+      setResult(cached);
+      return;
+    }
+    const remaining = rankSkills(course, runner, conditionalRates);
     const ranked: RankedSkill[] = [];
     let timer = window.setTimeout(compute, 0);
     let lastPublished = performance.now();
 
     function publish(complete: boolean): void {
-      setResult({ course, runner, rows: [...ranked], complete });
+      const snapshot = { course, runner, conditionalRates, rows: [...ranked], complete };
+      if (complete) cache.set(runner, snapshot);
+      setResult(snapshot);
       lastPublished = performance.now();
     }
 
@@ -73,13 +92,19 @@ export function SkillRanking({ course, runner, selected, hintLevels, onHintChang
       timer = window.setTimeout(compute, 0);
     }
     return () => window.clearTimeout(timer);
-  }, [course, runner, enabled]);
+  }, [course, runner, enabled, conditionalRates]);
 
-  const current = result?.course === course && result.runner === runner ? result : null;
+  const current = result?.course === course && result.runner === runner && result.conditionalRates === conditionalRates ? result : null;
   const showHint = sortOrder === 'bodiesPerPt';
   const sorted = useMemo(() => {
     const priced = (current?.rows ?? [])
-      .filter(skill => rarity === 'all' || rarityGroup(skill.variants[0]!.rarity) === rarity)
+      .filter(skill => {
+        const group = rarityGroup(skill.variants[0]!.rarity);
+        if (rarity === 'purchasable') {
+          return group !== 'unique' && group !== 'evolved' && (SKILL_POINTS[skill.id]?.pt ?? 0) > 0;
+        }
+        return rarity === 'all' || group === rarity;
+      })
       .filter(skill => effect === 'all' || skill.effectTypes.has(effect))
       .map(skill => {
         const points = SKILL_POINTS[skill.id];
@@ -102,7 +127,10 @@ export function SkillRanking({ course, runner, selected, hintLevels, onHintChang
     <section className="panel skill-ranking">
       <h2>技能马身收益排行</h2>
       <p className="note">
-        随机位置按可发动距离均匀分布估算，每段最多 {RANKING_POSITION_STEP_M} 米，按长度占比统计收益。固定时机按模型规则计算，名次和阻挡等临场条件按成立处理。
+        随机位置每段最多 {RANKING_POSITION_STEP_M} 米，按长度占比统计收益。
+        体力回复不计入马身收益。
+        {conditionalRates === undefined ? '临场技能显示一次发动的参考收益。'
+          : `临场技能按首次 ${conditionalRates.first}%、每次再发动 ${conditionalRates.repeat}% 估算。`}
       </p>
       {!enabled && <button type="button" onClick={() => setEnabled(true)}>计算排行</button>}
       {enabled && !current?.complete && (
@@ -133,6 +161,7 @@ export function SkillRanking({ course, runner, selected, hintLevels, onHintChang
               稀有度
               <select value={rarity} onChange={event => { setRarity(event.target.value as typeof rarity); setLimit(PAGE_SIZE); }}>
                 <option value="all">全部稀有度</option>
+                <option value="purchasable">可用 Pt 购买</option>
                 {Object.entries(RARITY_LABEL).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
               </select>
             </label>
@@ -155,7 +184,7 @@ export function SkillRanking({ course, runner, selected, hintLevels, onHintChang
                   <th scope="col" title="从未学习到该技能的折后总技能点，含下位技能。约表示参考价或折扣估算。">技能 Pt</th>
                   <th scope="col" aria-sort={sortOrder === 'meanBodies' ? 'descending' : undefined} title="各段的收益乘以该段占全部可发动距离的比例，再求和">平均（马身）</th>
                   <th scope="col" aria-sort={sortOrder === 'medianBodies' ? 'descending' : undefined} title="按可发动距离加权的第 50 百分位">中位数（马身）</th>
-                  <th scope="col" aria-sort={sortOrder === 'maxBodies' ? 'descending' : undefined} title="区段抽样加边界补测中观察到的最小与最大收益">最小～最大（马身）</th>
+                  <th scope="col" aria-sort={sortOrder === 'maxBodies' ? 'descending' : undefined} title="样本中的最小与最大收益，保留两位小数后相同时只显示一个值">最小～最大（马身）</th>
                   <th scope="col" aria-sort={showHint ? 'descending' : undefined} title="平均马身收益除以折后总技能点">马身 / Pt</th>
                   <th scope="col" title="区间内的模拟次数，另列用于检查极值的边界补测">样本数</th>
                   <th scope="col">平均省时（秒）</th>
@@ -163,6 +192,9 @@ export function SkillRanking({ course, runner, selected, hintLevels, onHintChang
                 </tr></thead>
                 <tbody>{rows.slice(0, limit).map(skill => {
                   const { points, pt, efficiency } = skill;
+                  const minBodies = skill.minBodies.toFixed(2);
+                  const maxBodies = skill.maxBodies.toFixed(2);
+                  const hasRange = Number(minBodies) !== Number(maxBodies);
                   const hint = hintLevels[skill.id] ?? 0;
                   const estimated = points?.estimatedDiscount === true && hint > 0;
                   const priceTitle = estimated ? '下位价格缺少确认，按总价估算折扣'
@@ -180,17 +212,17 @@ export function SkillRanking({ course, runner, selected, hintLevels, onHintChang
                       <td>{skill.rank}</td>
                       <td className="left">
                         <SkillBadge name={skill.name} skill={skill.variants[0]!} variants={skill.variants} />
-                        {skill.conditional && <span className="badge approx">临场条件假定</span>}
+                        {skill.conditional && <span className="badge approx">{conditionalRates === undefined ? '临场参考' : '临场概率估算'}</span>}
                         {skill.sampleCount > 1 ? <span className="badge cn">区间加权</span>
                           : !skill.conditional && skill.approximate && <span className="badge approx">规则近似</span>}
-                        <button
+                        {onAdd !== undefined && <button
                           type="button"
                           className="skill-action skill-action--add"
                           aria-label={`${action} ${skill.name}`}
                           title={full && !added ? `最多选 ${MAX_SELECTED_SKILLS} 项，删除部分已选技能后可添加` : undefined}
                           disabled={added || full}
                           onClick={() => onAdd(missingIds)}
-                        >{action}</button>
+                        >{action}</button>}
                       </td>
                       {showHint && (
                         <td>{points !== undefined && points.pt > 0 ? (
@@ -210,7 +242,11 @@ export function SkillRanking({ course, runner, selected, hintLevels, onHintChang
                       <td title={priceTitle}>{pt === undefined ? '—' : `${points?.reference || estimated ? '约 ' : ''}${pt}`}</td>
                       <td className={skill.meanBodies > 0 ? 'pos' : skill.meanBodies < 0 ? 'neg' : undefined}>{skill.meanBodies.toFixed(2)}</td>
                       <td>{skill.medianBodies.toFixed(2)}</td>
-                      <td>{skill.minBodies.toFixed(2)} ～ {skill.maxBodies.toFixed(2)}</td>
+                      <td className="notranslate" translate="no">
+                        {hasRange ? (
+                          <><span>{minBodies}</span>{' ～ '}<span>{maxBodies}</span></>
+                        ) : Number(maxBodies) === 0 ? '0.00' : maxBodies}
+                      </td>
                       <td>{efficiency === undefined ? '—' : efficiency.toFixed(5)}</td>
                       <td>
                         {skill.sampleCount}

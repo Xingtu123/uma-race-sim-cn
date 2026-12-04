@@ -1,6 +1,6 @@
-import { samplePositions, samplingSpans } from '@uma-race-sim/analysis';
-import { BODY_LENGTH_METERS, simulate, skillApplicable } from '@uma-race-sim/engine';
-import type { Course, Region, RunnerConfig, SkillEffect } from '@uma-race-sim/engine';
+import { conditionalActivationDraws, samplePositions, samplingSpans, type ConditionalRates } from '@uma-race-sim/analysis';
+import { BODY_LENGTH_METERS, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
+import type { Course, Region, RunnerConfig, SimOptions, SkillEffect } from '@uma-race-sim/engine';
 import { SKILLS, type SkillEntry } from './sim';
 
 const cnSkills = new Map<string, SkillEntry[]>();
@@ -81,7 +81,7 @@ function weightedMedian(samples: readonly { seconds: number; weight: number }[],
   return samples[samples.length - 1]!.seconds;
 }
 
-export function* rankSkills(course: Course, runner: RunnerConfig): Generator<RankedSkill | null, void> {
+export function* rankSkills(course: Course, runner: RunnerConfig, rates?: ConditionalRates): Generator<RankedSkill | null, void> {
   const baseline = { ...runner, skills: runner.skills.filter(skill => skill.id.startsWith('plan-')) };
   const baselineTime = simulate(course, baseline, { recordTrajectory: false }).finishTimeSec;
   for (const [id, group] of cnSkills) {
@@ -92,6 +92,17 @@ export function* rankSkills(course: Course, runner: RunnerConfig): Generator<Ran
     const withSkill = { ...baseline, skills: [...baseline.skills, ...skills] };
     const nominal = simulate(course, withSkill);
     const skillIds = new Set(skills.map(skill => skill.id));
+    const effects = skills.flatMap(skill => skill.effects);
+    const onlyRecovery = effects.length > 0 && effects.every(isPositiveRecovery);
+    const recoveryComparison = effects.some(isPositiveRecovery)
+      ? { inertSkills: skillIds, retainRecovery: true, recordTrajectory: false } : undefined;
+    const comparisonTime = (finishTime: number, options?: SimOptions): number => {
+      if (onlyRecovery) return finishTime;
+      if (recoveryComparison === undefined) return baselineTime;
+      return simulate(course, withSkill, { ...options, ...recoveryComparison }).finishTimeSec;
+    };
+    const ruleBaselineTime = comparisonTime(nominal.finishTimeSec);
+    const conditionalIds = skills.filter(skill => skill.conditionalPosition).map(skill => skill.id);
     const passive = skills.some(skill => skill.condition.kind === 'raceStart' && skill.prereq === undefined &&
       skill.effects.length > 0 && skill.effects.every(effect => effect.type === 'passive'));
     const randomPositions = skills.flatMap(skill => {
@@ -103,13 +114,60 @@ export function* rankSkills(course: Course, runner: RunnerConfig): Generator<Ran
       }];
     });
     let activated = passive || nominal.activations.some(activation => skillIds.has(activation.skillId));
+    const locations: RankingSample[] = randomPositions.length > 0 ? [...rankingSamples(randomPositions)]
+      : [{ positions: new Map(), weight: 1 }];
+    const scope = rates !== undefined && conditionalIds.length > 0 ? rates : undefined;
+    const jointCount = locations.length === 1 ? 48 : locations.length;
+    const joint = scope !== undefined && conditionalIds.length > 1
+      ? conditionalActivationDraws(skills, jointCount, scope) : undefined;
+    const jointCases = new Map<string, { index: number; count: number }>();
+    joint?.forEach((limits, index) => {
+      const key = [...limits.values()].join(',');
+      const entry = jointCases.get(key);
+      if (entry === undefined) jointCases.set(key, { index, count: 1 });
+      else entry.count++;
+    });
+
+    const outcomes = function* (positions: ReadonlyMap<string, number>, weight: number, index: number) {
+      const measure = (conditionalActivationLimits?: ReadonlyMap<string, number>) => {
+        const options = { sampledPositions: positions, conditionalActivationLimits, recordTrajectory: false };
+        const isNominal = scope === undefined && positions.size === 0;
+        const result = isNominal ? nominal : simulate(course, withSkill, options);
+        activated ||= result.activations.some(activation => skillIds.has(activation.skillId));
+        const referenceTime = isNominal ? ruleBaselineTime : comparisonTime(result.finishTimeSec, options);
+        return { result, seconds: referenceTime - result.finishTimeSec };
+      };
+      if (scope === undefined || joint !== undefined) {
+        yield { seconds: measure(joint?.[index]).seconds, weight };
+        return;
+      }
+
+      // 单个临场分支直接枚举，不让罕见的二次发动被取样间隔舍入为零。
+      const conditionalId = conditionalIds[0]!;
+      const first = scope.first / 100;
+      const repeat = scope.repeat / 100;
+      if (first < 1) {
+        const seconds = skills.length === 1 ? 0 : measure(new Map([[conditionalId, 0]])).seconds;
+        yield { seconds, weight: weight * (1 - first) };
+      }
+      if (first === 0) return;
+      const all = measure(new Map([[conditionalId, repeat === 0 ? 1 : Infinity]]));
+      const count = all.result.activations.filter(activation => activation.skillId === conditionalId).length;
+      let remaining = first;
+      for (let limit = 1; limit < count && repeat < 1 && remaining > 0; limit++) {
+        const capped = measure(new Map([[conditionalId, limit]]));
+        yield { seconds: capped.seconds, weight: weight * remaining * (1 - repeat) };
+        remaining *= repeat;
+      }
+      if (remaining > 0) yield { seconds: all.seconds, weight: weight * remaining };
+    };
     const samples: { seconds: number; weight: number }[] = [];
-    if (randomPositions.length === 0) samples.push({ seconds: baselineTime - nominal.finishTimeSec, weight: 1 });
-    else {
-      for (const { positions, weight } of rankingSamples(randomPositions)) {
-        const sample = simulate(course, withSkill, { sampledPositions: positions, recordTrajectory: false });
-        samples.push({ seconds: baselineTime - sample.finishTimeSec, weight });
-        activated ||= sample.activations.some(activation => skillIds.has(activation.skillId));
+    const draws = joint !== undefined && locations.length === 1
+      ? [...jointCases.values()] : locations.map((_, index) => ({ index, count: 1 }));
+    for (const { index, count } of draws) {
+      const { positions, weight } = locations[index % locations.length]!;
+      for (const outcome of outcomes(positions, weight * count, index)) {
+        samples.push(outcome);
         yield null;
       }
     }
@@ -131,12 +189,15 @@ export function* rankSkills(course: Course, runner: RunnerConfig): Generator<Ran
       const boundaries = new Set(spans.flat().filter(meter => meter < course.distance));
       for (const meter of boundaries) {
         sampledPositions.set(id, meter);
-        const sample = simulate(course, withSkill, { sampledPositions, recordTrajectory: false });
-        const delta = baselineTime - sample.finishTimeSec;
-        minSeconds = Math.min(minSeconds, delta);
-        maxSeconds = Math.max(maxSeconds, delta);
-        boundaryCount++;
-        yield null;
+        const indices = joint === undefined ? [0] : [...jointCases.values()].map(entry => entry.index);
+        for (const index of indices) {
+          for (const { seconds } of outcomes(sampledPositions, 1, index)) {
+            minSeconds = Math.min(minSeconds, seconds);
+            maxSeconds = Math.max(maxSeconds, seconds);
+            boundaryCount++;
+            yield null;
+          }
+        }
       }
       sampledPositions.set(id, midpoints.get(id)!);
     }
@@ -145,8 +206,8 @@ export function* rankSkills(course: Course, runner: RunnerConfig): Generator<Ran
       id,
       name: group[0]!.name.replace(/\([12]\)$/, ''),
       variants: group,
-      effectTypes: new Set(skills.flatMap(skill => skill.effects.map(effect => effect.type))),
-      ruleBodies: (baselineTime - nominal.finishTimeSec) * bodiesPerSecond,
+      effectTypes: new Set(effects.map(effect => effect.type)),
+      ruleBodies: (ruleBaselineTime - nominal.finishTimeSec) * bodiesPerSecond,
       meanBodies: meanSeconds * bodiesPerSecond,
       medianBodies: medianSeconds * bodiesPerSecond,
       minBodies: minSeconds * bodiesPerSecond,

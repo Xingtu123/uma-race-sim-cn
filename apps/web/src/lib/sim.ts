@@ -1,8 +1,9 @@
 import type {
-  Aptitude, Course, GroundCondition, Motivation, RestrictionClause, RunnerConfig, Season, SkillConfig, SkillRarity, Stats, Tactic, Weather,
+  Aptitude, Course, GroundCondition, Motivation, RestrictionClause, RunawayCompetition, RunnerConfig, Season, SkillConfig, SkillRarity, Stats, Tactic, Weather,
 } from '@uma-race-sim/engine';
 import coursesJson from '../../../../data/courses.json';
 import skillsJson from '../../../../data/skills.json';
+import type { ConditionalRates } from '@uma-race-sim/analysis';
 
 export interface SkillEntry extends SkillConfig {
   readonly nameJa?: string;
@@ -45,7 +46,7 @@ export function describeCondition(c: SkillConfig['condition']): string {
       return `${PHASE_LABEL[c.phase]}${part}`;
     }
     case 'phaseAfter': return `${PHASE_LABEL[c.phase]}起`;
-    case 'cornerN': return `第${c.n}个弯道${win}`;
+    case 'cornerN': return `${c.n}号弯道${win}`;
     case 'cornerFastest': return `弯道${win}`;
     case 'finalCorner': return c.part === 'laterHalf' ? '最终弯道后半' : '最终弯道';
     case 'finalCornerOnward': return `${c.part === 'laterHalf' ? '最终弯道后半及往后' : '最终弯道及往后'}${win}`;
@@ -132,6 +133,8 @@ export interface HealPlanItem {
 export interface UiConfig {
   readonly stats: Stats;
   readonly tactic: Tactic;
+  readonly runawayCompetition?: RunawayCompetition;
+  readonly runawayAptitude?: Aptitude;
   readonly distanceAptitude: Aptitude;
   readonly surfaceAptitude: Aptitude;
   readonly motivation: Motivation;
@@ -150,6 +153,9 @@ export interface UiConfig {
   readonly healPlan?: readonly HealPlanItem[];
   readonly courseId: string;
   readonly skillIds: readonly string[];
+  readonly characterId?: string;
+  readonly characterAddedSkillIds?: readonly string[];
+  readonly conditionalRates?: ConditionalRates;
 }
 
 export const DEFAULT_CONFIG: UiConfig = {
@@ -200,6 +206,8 @@ export function buildRunner(cfg: Omit<UiConfig, 'courseId'>): RunnerConfig {
     stats: cfg.stats,
     greenBonus: {},
     tactic: cfg.tactic,
+    runawayCompetition: cfg.runawayCompetition,
+    runawayAptitude: cfg.runawayAptitude,
     distanceAptitude: cfg.distanceAptitude,
     surfaceAptitude: cfg.surfaceAptitude,
     motivation: cfg.motivation,
@@ -211,7 +219,7 @@ export function buildRunner(cfg: Omit<UiConfig, 'courseId'>): RunnerConfig {
   };
 }
 
-export const TACTIC_LABEL: Record<Tactic, string> = { nige: '逃马', senko: '先行', sashi: '差行', oikomi: '追马' };
+export const TACTIC_LABEL: Record<Tactic, string> = { oonige: '大逃', nige: '逃马', senko: '先行', sashi: '差行', oikomi: '追马' };
 export const MOTIVATION_LABEL: Record<Motivation, string> = {
   best: '绝好调',
   good: '好调',

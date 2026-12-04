@@ -1,4 +1,5 @@
 import { inRegion, manualActivationRegions } from '@uma-race-sim/engine';
+import { availableTactic, baseSkillId, findCharacter } from './characters';
 import { isHintLevel, SKILL_POINTS, type HintLevel, type HintLevels } from './skillPoints';
 import {
   APTITUDES, COURSES, DEBUFF_TIERS, DEFAULT_CONFIG, HEAL_TIERS, SKILLS,
@@ -60,12 +61,30 @@ export function readSavedConfig(): SavedConfig {
         chosenPositions.set(id, meter);
       }
     }
+    const character = findCharacter(typeof data.characterId === 'string' ? data.characterId : undefined);
+    const tactic = choice(data.tactic, ['oonige', 'nige', 'senko', 'sashi', 'oikomi'], DEFAULT_CONFIG.tactic);
+    const characterSkillBases = new Set([
+      ...(character?.unique ?? []), ...(character?.gold.flatMap(gold => [gold.id, ...gold.evolutions]) ?? []),
+    ]);
+    const addedByCharacter = data.characterAddedSkillIds;
+    const rates = record(data.conditionalRates);
+    const percent = (value: unknown, fallback: number): number =>
+      typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback;
     const config: UiConfig = {
       stats,
       courseId: course.id,
       skillIds,
+      characterId: character?.id,
+      conditionalRates: data.conditionalRates === undefined ? undefined : {
+        first: percent(rates.first, 100), repeat: percent(rates.repeat, 0),
+      },
+      characterAddedSkillIds: Array.isArray(addedByCharacter)
+        ? skillIds.filter(id => addedByCharacter.includes(id) && characterSkillBases.has(baseSkillId(id)))
+        : undefined,
       healPlan,
-      tactic: choice(data.tactic, ['nige', 'senko', 'sashi', 'oikomi'], DEFAULT_CONFIG.tactic),
+      tactic: availableTactic(tactic, character?.id),
+      runawayCompetition: choice(data.runawayCompetition, ['none', 'normal', 'rushed'] as const, 'none'),
+      runawayAptitude: choice(data.runawayAptitude, APTITUDES, 'A'),
       distanceAptitude: choice(data.distanceAptitude, APTITUDES, DEFAULT_CONFIG.distanceAptitude),
       surfaceAptitude: choice(data.surfaceAptitude, APTITUDES, DEFAULT_CONFIG.surfaceAptitude),
       motivation: choice(data.motivation, ['best', 'good', 'normal', 'bad', 'worst'], DEFAULT_CONFIG.motivation),

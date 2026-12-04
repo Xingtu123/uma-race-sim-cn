@@ -11,7 +11,9 @@ import {
   MOTIVATION_WISDOM_MULT,
   PHASE_DECEL,
   PDM_SLOWDOWN_RATIO,
+  RUNAWAY_APTITUDE_DURATION_MOD,
   START_DELAY_EXPECTED,
+  aptitudeIndex,
   staminaFightDistCoef,
   strategyPhase,
 } from './constants';
@@ -29,6 +31,7 @@ import { baseAccelOf, baseSpeedOf, lastSpurtSpeedOf, minSpeedOf, phaseTargetSpee
 import {
   accelerationBonus,
   applyInstant,
+  isPositiveRecovery,
   effectMultiplier,
   expandScaleByGreen,
   restrictionSatisfied,
@@ -54,17 +57,22 @@ interface SpurtCtx {
   readonly hp: number;
 }
 
+interface SpurtPlan {
+  readonly startMeter: number;
+  readonly targetSpeed: number;
+}
+
 /**
- * 末脚(最终冲刺)开始位置:按体力预算解算(解包 HpPolicy.getLastSpurtPair 的确定性最优解,
+ * 末脚(最终冲刺)开始位置与目标速度:按体力预算解算(解包 HpPolicy.getLastSpurtPair 的确定性最优解,
  * 忽略与智力相关的"次优接受率"随机项)。体力充裕时从终盘分界(2/3)即开始末脚。
  * (614tools 为固定 2/3 切换的简化模型;此处保留解包口径,体力充裕时两者一致)
  */
-function solveSpurtTransition(
+function solveSpurtPlan(
   course: Course,
   runner: RunnerConfig,
   ctx: SpurtCtx,
   inert?: ReadonlySet<string>,
-): number {
+): SpurtPlan {
   const baseV = baseSpeedOf(course);
   const gutsMod = gutsDrainModifier(runner, course);
   const ground = runner.groundCondition ?? 0;
@@ -77,7 +85,7 @@ function solveSpurtTransition(
   // 体力足以全程末脚:从终盘分界开始
   const maxDist = course.distance - late;
   const sFull = (maxDist - 60) / spurtV;
-  if (ctx.hp >= drainAt(spurtV) * sFull) return late;
+  if (ctx.hp >= drainAt(spurtV) * sFull) return { startMeter: late, targetSpeed: spurtV };
 
   // 否则解最优(最早完赛)的冲刺起点
   const remain = course.distance - 60 - ctx.pos;
@@ -94,13 +102,14 @@ function solveSpurtTransition(
     const spurtDistance = dur * speed + 60;
     candidates.push([course.distance - spurtDistance, speed]);
   }
-  if (candidates.length === 0) return course.distance;
+  if (candidates.length === 0) return { startMeter: course.distance, targetSpeed: spurtV };
   candidates.sort(
     (a, b) =>
       (a[0] - ctx.pos) / target2 + (course.distance - a[0]) / a[1] -
       ((b[0] - ctx.pos) / target2 + (course.distance - b[0]) / b[1]),
   );
-  return candidates[0]![0];
+  const [startMeter, targetSpeed] = candidates[0]!;
+  return { startMeter, targetSpeed };
 }
 
 /**
@@ -146,9 +155,18 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   const eff = effectiveStatsOf(runner, course, inert);
 
   // 序盘 PDM(取位放缓):仅非逃马,0~int(d/24);发动目标/即时速度技能时提前解除(614tools)
-  const pdmApplies = runner.tactic !== 'nige';
+  const pdmApplies = runner.tactic !== 'nige' && runner.tactic !== 'oonige';
   const pdmEndM = Math.floor(course.distance / 24);
   let pdmActive = pdmApplies;
+  const competition = runner.tactic === 'oonige' ? runner.runawayCompetition ?? 'none' : 'none';
+  const competitionEndM = course.distance * 9 / 24;
+  const competitionDuration = Math.sqrt(700 * eff.guts) * 0.012 *
+    RUNAWAY_APTITUDE_DURATION_MOD[aptitudeIndex(runner.runawayAptitude ?? 'A')]!;
+  const competitionSpeed = Math.pow(500 * eff.guts, 0.6) * 0.0001;
+  const competitionDrain = competition === 'rushed' ? 7.7 : 3.5;
+  let competitionStart: { meter: number; time: number } | undefined;
+  let competitionEnd: { meter: number; time: number } | undefined;
+  let competitionBaseHp = 0;
 
   // 前提机制(614tools 默认开启):脚色充分(终盘起 3s 加速度,面板力量)、耐力对决(终盘起速度)
   const ashiiroOn = (runner.assumeAshiiro ?? true) && runner.stats.power > 1200;
@@ -181,7 +199,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   let hp = maxHp;
   let tempering = false;
   let spurtOn = false;
-  let spurtTransition: number | null = null;
+  let spurtPlan: SpurtPlan | null = null;
   /** 末脚起点的位置/时刻(首次进入末脚那一帧;存速判定基准) */
   let spurtStartMeter: number | null = null;
   let spurtStartSec: number | null = null;
@@ -216,8 +234,15 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
 
   /** 发动效果入栈(共用路径:规则发动与位置采样强制发动);inertThis = 只去掉这一次的效果 */
   const applyFire = (s: SkillConfig, frame: FrameState, inertThis = false): void => {
-    // 消融「只去掉效果」:照常算发动(已记入 fired/activations),但不施加效果
-    if (inertThis || inert?.has(s.id) === true) return;
+    if (inertThis || inert?.has(s.id) === true) {
+      if (opts.retainRecovery !== true) return;
+      const effects = s.effects.filter(isPositiveRecovery);
+      if (effects.length === 0) return;
+      const st = applyInstant({ ...s, effects }, { v, hp, maxHp }, 1);
+      hp = st.hp;
+      if (!spurtOn) spurtPlan = null;
+      return;
+    }
     const mult = effectMultiplier(s, runner, frame.phase, course);
     const dur = s.durationSec !== null && s.durationSec > 0 ? s.durationSec * distScale : 0;
     if (dur > 0) buffs.push({ skill: s, untilSec: t + dur, mult });
@@ -227,7 +252,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     // 目标/即时速度技能提前解除序盘 PDM(614tools sim1!BX)
     if (s.effects.some(e => (e.type === 'targetSpeed' || e.type === 'currentSpeed') && e.value !== 0)) pdmActive = false;
     // 回复改变体力预算:末脚尚未开始时重算起点
-    if (s.effects.some(e => e.type === 'heal') && !spurtOn) spurtTransition = null;
+    if (s.effects.some(e => e.type === 'heal') && !spurtOn) spurtPlan = null;
   };
 
   const record = (): void => {
@@ -244,15 +269,19 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     const phase = phaseAt(course, x);
     const p2 = strategyPhase(phase);
 
-    if (phase >= 2 && spurtTransition === null) {
-      spurtTransition = solveSpurtTransition(course, runner, { pos: x, hp }, inert);
+    if (phase >= 2 && spurtPlan === null) {
+      spurtPlan = solveSpurtPlan(course, runner, { pos: x, hp }, inert);
     }
-    if (!spurtOn && spurtTransition !== null && x >= spurtTransition) {
+    if (!spurtOn && spurtPlan !== null && x >= spurtPlan.startMeter) {
       spurtOn = true;
       spurtStartMeter = x;
       spurtStartSec = t;
     }
     if (pdmActive && x >= pdmEndM) pdmActive = false;
+    if (competition !== 'none' && competitionStart === undefined && x >= 150 && x < course.distance * 6 / 24) {
+      competitionStart = { meter: x, time: t };
+    }
+    const competing = competitionStart !== undefined && x < competitionEndM && t < competitionStart.time + competitionDuration;
     if (ashiiroOn && !ashiiroDone && x >= late) {
       ashiiroRemaining = ASHIIRO_DURATION_SEC;
       ashiiroDone = true;
@@ -261,8 +290,9 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     // ---- 目标速度 ----
     const slope = slopeAt(course, x);
     let target: number;
+    const plannedSpurtSpeed = spurtPlan?.targetSpeed ?? spurtV;
     if (spurtOn) {
-      target = spurtV;
+      target = plannedSpurtSpeed;
     } else if (p2 === 0) {
       // 序盘 PDM(取位放缓):出闸后前 int(d/24) m 目标压低(614tools sim1!AG2)
       target = phaseTargetSpeed(course, runner, 0, inert) * (pdmActive ? PDM_SLOWDOWN_RATIO : 1);
@@ -270,6 +300,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
       target = phaseTargetSpeed(course, runner, phase, inert);
     }
     target += targetSpeedBonus(buffs, t);
+    if (competing) target += competitionSpeed;
     // 前提:耐力对决(终盘起概算加速)
     if (sfBonus > 0 && x >= late) target += sfBonus;
     if (hp <= 0 && !ignoreExhaustion) tempering = true;
@@ -301,12 +332,14 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     if (startDash && v >= GATE_EXIT_RATIO * baseV) startDash = false;
     if (!startDash && v < minSpeed) v = minSpeed;
 
-    hp -= staminaDrainPerSecond(v, baseV, course, {
+    const baseDrain = staminaDrainPerSecond(v, baseV, course, {
       statusCoef: 1,
       ground,
       gutsModifier: gutsMod,
       phase,
     }) * dt;
+    hp -= baseDrain * (competing ? competitionDrain : 1);
+    if (competing) competitionBaseHp += baseDrain;
     if (hp <= 0 && exhaustedAtMeter === null) exhaustedAtMeter = x;
 
     for (let i = buffs.length - 1; i >= 0; i--) {
@@ -317,7 +350,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     if (fsOn && spurtOn) {
       const uphillPenalty = slope !== null && slope.gradient > 0 ? (slope.gradient * 200) / eff.power : 0;
       if (!fsStarted) {
-        if (v >= spurtV - uphillPenalty - 1e-9) fsStarted = true;
+        if (v >= plannedSpurtSpeed - uphillPenalty - 1e-9) fsStarted = true;
       }
       if (fsStarted) {
         fsExtra = Math.min(FULL_SPURT_CAP, Math.max(0, fsExtra + (fsRate + spurtExtensionGrowth(buffs, t)) * dt));
@@ -328,6 +361,8 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     const frame: FrameState = { t, x, phase, isSpurt: spurtOn };
     for (const s of runner.skills) {
       if (s.precision === 'unsupported') continue;
+      const idx = fireIdx.get(s.id) ?? 0;
+      if (s.conditionalPosition && idx >= (opts.conditionalActivationLimits?.get(s.id) ?? 1)) continue;
       // 常时被动(绿技能)已并入起跑属性(effstats passiveBonusOf),不走发动通道
       if (s.effects.length > 0 && s.effects.every(e => e.type === 'passive')) continue;
       const once = s.cooldownSec === null || s.cooldownSec === undefined;
@@ -355,7 +390,6 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
         if (once) activated.add(s.id);
         else readyAt.set(s.id, t + s.cooldownSec * distScale);
         activations.push({ skillId: s.id, name: s.name, atSec: t, atMeter: x, precision: s.precision });
-        const idx = fireIdx.get(s.id) ?? 0;
         fireIdx.set(s.id, idx + 1);
         noteFired(s, frame);
         applyFire(s, frame, inertFirings?.get(s.id)?.has(idx) === true);
@@ -370,7 +404,6 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
       if (once) activated.add(s.id);
       else readyAt.set(s.id, t + s.cooldownSec * distScale);
       activations.push({ skillId: s.id, name: s.name, atSec: t, atMeter: x, precision: s.precision });
-      const idx = fireIdx.get(s.id) ?? 0;
       fireIdx.set(s.id, idx + 1);
       noteFired(s, frame);
       applyFire(s, frame, inertFirings?.get(s.id)?.has(idx) === true);
@@ -383,6 +416,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     previousX = x;
     x += (v + fsExtra) * dt;
     t += dt;
+    if (competing) competitionEnd = { meter: x, time: t };
     if (x >= course.distance) finishTime = startT + (t - startT) * ((course.distance - startX) / (x - startX));
     record();
   }
@@ -399,5 +433,14 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     maxHp,
     activations,
     exhaustedAtMeter,
+    ...(competitionStart !== undefined && competitionEnd !== undefined ? {
+      runawayCompetition: {
+        startMeter: competitionStart.meter,
+        endMeter: competitionEnd.meter,
+        durationSec: competitionEnd.time - competitionStart.time,
+        hpSpent: competitionBaseHp * competitionDrain,
+        extraHp: competitionBaseHp * (competitionDrain - 1),
+      },
+    } : {}),
   };
 }

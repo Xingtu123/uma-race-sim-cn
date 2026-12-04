@@ -1,8 +1,38 @@
 import { describe, expect, test } from 'vitest';
 import { simulate } from '@uma-race-sim/engine';
-import { ablate } from '../src/ablate';
+import { ablate, conditionalActivationCount } from '../src/ablate';
 import { freshRunner, speedSkill, TOKYO_TURF_2400 as C } from '@uma-race-sim/engine/test/fixtures';
 import type { SkillConfig } from '@uma-race-sim/engine';
+
+describe('正向体力回复不计马身', () => {
+  const recovery = {
+    ...speedSkill('recovery', 0.4, 4, { condition: { kind: 'phase', phase: 1 } }),
+    effects: [{ type: 'heal', value: 0.3 }] as const,
+    randomPosition: true,
+  };
+
+  test('低耐力时保留回体带来的实际完赛改善，逐项和整套收益为零', () => {
+    const report = ablate(C, freshRunner([recovery], { stamina: 100 }));
+    expect(report.fullTimeSec).toBeLessThan(report.noSkillTimeSec);
+    expect(report.totalDeltaBody).toBe(0);
+    expect(report.totalExpectedBody).toBe(0);
+    const row = report.rows[0]!;
+    expect(row.deltaBody).toBe(0);
+    expect(row.bodyRange).toEqual([0, 0]);
+    expect(row.positionSamples?.map(sample => sample.deltaBody)).toEqual(Array(7).fill(0));
+  });
+
+  test('速度加回复的技能以同一位置的纯回复为对照', () => {
+    const mixed: SkillConfig = { ...recovery, effects: [...recovery.effects, { type: 'targetSpeed', value: 0.4 }] };
+    const positions = new Map([[mixed.id, 850]]);
+    const report = ablate(C, freshRunner([mixed], { stamina: 100 }), positions);
+    const recoveryOnly = simulate(C, freshRunner([recovery], { stamina: 100 }), { manualPositions: positions });
+    const speedGain = recoveryOnly.finishTimeSec - report.fullTimeSec;
+    expect(speedGain).toBeGreaterThan(0);
+    expect(report.rows[0]!.deltaSec).toBeCloseTo(speedGain, 9);
+    expect(report.totalDeltaSec).toBeCloseTo(speedGain, 9);
+  });
+});
 
 describe('leave-one-out 消融', () => {
   const s1 = speedSkill('sp-a', 0.3, 10);
@@ -214,6 +244,24 @@ describe('逐次发动拆分(带冷却、同场多次发动)', () => {
     const row = ablate(C, freshRunner([once])).rows[0]!;
     expect(row.activationCount).toBe(1);
     expect(row.firingSamples).toBeUndefined();
+  });
+
+  test('临场技能默认一次，概率按零次、一次和两次的完整轨迹加权', () => {
+    const runner = freshRunner([{ ...xianzou, conditionalPosition: true }]);
+    const reference = ablate(C, runner);
+    const two = simulate(C, runner, { conditionalActivationLimits: new Map([['xz', 2]]) });
+    const zero = simulate(C, { ...runner, skills: [] });
+    expect(reference.rows[0]!.activationCount).toBe(1);
+    expect(two.activations).toHaveLength(2);
+    const withRates = ablate(C, runner, undefined, { first: 60, repeat: 25 });
+    const twoBodies = (zero.finishTimeSec - two.finishTimeSec) * two.spurtTargetSpeed / 2.5;
+    expect(withRates.rows[0]!.expectedBody).toBeCloseTo(0.45 * reference.rows[0]!.deltaBody + 0.15 * twoBodies, 8);
+    expect(withRates.rows[0]!.bodyRange?.[0]).toBe(0);
+  });
+
+  test('临场概率分位区分零次、一次和再次发动', () => {
+    const rates = { first: 50, repeat: 50 };
+    expect([0.8, 0.4, 0.25, 0.2, 0.1].map(u => conditionalActivationCount(u, rates))).toEqual([0, 1, 1, 2, 3]);
   });
 
   test('引擎层:inertFirings 只去掉指定那一次,完赛时间介于「全生效」与「全去掉」之间', () => {

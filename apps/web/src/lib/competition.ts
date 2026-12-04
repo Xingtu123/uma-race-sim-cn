@@ -1,0 +1,122 @@
+import type { GroundCondition, Season, Tactic, Weather } from '@uma-race-sim/engine';
+import supportData from '../../../../data/support-roster.json';
+import wikiLinks from '../../../../data/competition-wiki-links.json';
+import hanshinSprintBanner from '../assets/hanshin-sprint-tw.png';
+import { findCharacter, type CharacterCard } from './characters';
+
+export const COMPETITION_TACTICS = ['nige', 'senko', 'sashi', 'oikomi'] as const;
+export type CompetitionTactic = (typeof COMPETITION_TACTICS)[number];
+
+export interface CompetitionEnvironment {
+  groundCondition: GroundCondition;
+  weather: Weather;
+  season: Season;
+}
+
+export interface Competition {
+  id: string;
+  name: string;
+  courseId: string;
+  layout: string;
+  entrants: number;
+  environment: CompetitionEnvironment;
+  environmentSource: string;
+  banner?: { image: string; alt: string; sourceUrl: string; sourceLabel: string };
+}
+
+export const COMPETITIONS: readonly Competition[] = [{
+  id: 'cn-hanshin-1400',
+  name: '阪神草地 1400 米',
+  courseId: 'c10902',
+  layout: '内圈',
+  entrants: 3,
+  environment: { groundCondition: 1, weather: 2, season: 4 },
+  environmentSource: 'https://wiki.biligame.com/umamusume/レースイベント「チャンピオンズミーティング_SPRINT」開催！',
+  banner: {
+    image: hanshinSprintBanner,
+    alt: '冠軍集會 SPRINT · 阪神草地 1400 米',
+    sourceUrl: 'https://uma.komoejoy.com/news/detail?id=65c6aa2ca79c4c30be788d39c07df310',
+    sourceLabel: '繁中服往期官方横幅',
+  },
+}];
+
+export const SUPPORT_TYPES = {
+  speed: '速度', stamina: '耐力', power: '力量', guts: '根性', intelligence: '智力', friend: '友人', group: '团队',
+} as const;
+export type SupportType = keyof typeof SUPPORT_TYPES;
+export const SUPPORT_TYPE_ORDER = Object.keys(SUPPORT_TYPES) as SupportType[];
+
+export interface SupportCard {
+  id: string;
+  name: string;
+  rarity: string;
+  type: SupportType;
+  release: string | null;
+  goldSkillIds: readonly string[];
+}
+
+export const SUPPORT_CARDS = (supportData as SupportCard[]).slice().sort((a, b) =>
+  SUPPORT_TYPE_ORDER.indexOf(a.type) - SUPPORT_TYPE_ORDER.indexOf(b.type)
+  || (b.release ?? '').localeCompare(a.release ?? '')
+  || Number(b.id) - Number(a.id));
+export const SUPPORT_BY_ID = new Map(SUPPORT_CARDS.map(card => [card.id, card]));
+export const DECK_SIZE = 6;
+
+export function deckGoldSkillIds(supportIds: readonly (string | null)[]): string[] {
+  return [...new Set(supportIds.flatMap(id => id === null ? [] : SUPPORT_BY_ID.get(id)?.goldSkillIds ?? []))];
+}
+
+export interface CompetitionEntrant {
+  characterId?: string;
+  tactic: CompetitionTactic;
+  supportIds: (string | null)[];
+}
+
+const characterLinks: Readonly<Record<string, string | undefined>> = wikiLinks.characters;
+const supportLinks: Readonly<Record<string, string | undefined>> = wikiLinks.supports;
+
+export function competitionCharacterLink(card: CharacterCard): string | undefined {
+  return characterLinks[card.id];
+}
+
+export function supportWikiLink(card: SupportCard): string | undefined {
+  return supportLinks[card.id];
+}
+
+function isTactic(value: unknown): value is CompetitionTactic {
+  return COMPETITION_TACTICS.some(tactic => tactic === value);
+}
+
+function lineupKey(competition: Competition): string {
+  return `uma-race-sim:competition-lineup:v1:${competition.id}`;
+}
+
+export function readCompetitionLineup(competition: Competition): CompetitionEntrant[] {
+  let saved: unknown;
+  try {
+    saved = JSON.parse(localStorage.getItem(lineupKey(competition)) ?? 'null');
+  } catch {
+    // 隐私模式或历史缓存损坏时，从空阵容开始。
+  }
+  return Array.from({ length: competition.entrants }, (_, index) => {
+    const value: unknown = Array.isArray(saved) ? saved[index] : undefined;
+    const row = value !== null && typeof value === 'object' ? value as Partial<CompetitionEntrant> : {};
+    const ids = Array.isArray(row.supportIds) ? row.supportIds : [];
+    return {
+      characterId: typeof row.characterId === 'string' ? findCharacter(row.characterId)?.id : undefined,
+      tactic: isTactic(row.tactic) ? row.tactic : 'senko',
+      supportIds: Array.from({ length: DECK_SIZE }, (_, i) => {
+        const id = ids[i];
+        return typeof id === 'string' && SUPPORT_BY_ID.has(id) && ids.indexOf(id) === i ? id : null;
+      }),
+    };
+  });
+}
+
+export function writeCompetitionLineup(competition: Competition, lineup: readonly CompetitionEntrant[]): void {
+  try {
+    localStorage.setItem(lineupKey(competition), JSON.stringify(lineup));
+  } catch {
+    // 浏览器禁用本地存储时，当前页面仍可编辑阵容。
+  }
+}

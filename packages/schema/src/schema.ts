@@ -68,7 +68,7 @@ const statMap = z.object({
 
 /** 单条限制子句(字段间为「与」) */
 const clauseSchema = z.object({
-  tactics: z.array(z.enum(['nige', 'senko', 'sashi', 'oikomi'])).optional(),
+  tactics: z.array(z.enum(['oonige', 'nige', 'senko', 'sashi', 'oikomi'])).optional(),
   distanceTypes: z.array(z.enum(['short', 'mile', 'mid', 'long'])).optional(),
   surfaces: z.array(z.enum(['turf', 'dirt'])).optional(),
   venues: z.array(z.string()).optional(),

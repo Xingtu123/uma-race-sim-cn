@@ -3,6 +3,11 @@ import type { ConditionBase, Course, PhaseId, SkillCondition } from './types';
 /** 赛道上的可发动区间 [from, to](米);from === to 表示"越过 from 即触发"的点条件 */
 export type Region = readonly [number, number];
 
+/** 游戏弯道编号从最后一个弯道（4 号）倒推，前一圈继续循环 1–4。 */
+export function courseCornerNumber(index: number, count: number): number {
+  return 4 - ((count - 1 - index) % 4);
+}
+
 export interface FrameState {
   readonly t: number;
   readonly x: number;
@@ -126,8 +131,8 @@ export function activationRegions(cond: SkillCondition, course: Course): readonl
       regions = [[boundOf(course, cond.phase), L]];
       break;
     case 'cornerN': {
-      const c = course.corners[cond.n - 1];
-      regions = c ? [[c.start, c.end]] : [];
+      regions = course.corners.flatMap((c, index) =>
+        courseCornerNumber(index, course.corners.length) === cond.n ? [[c.start, c.end] as Region] : []);
       break;
     }
     case 'cornerFastest': {

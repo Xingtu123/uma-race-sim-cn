@@ -15,7 +15,8 @@ export function clauseSatisfied(c: RestrictionClause, runner: RunnerConfig, cour
   // 只要触发代码带着它,就不能保证 100% 发动;宁可少算,也不要把不确定的绿技能算成常驻加成。
   // 注意 `is_dirtgrade`(交流重赏)**不在列**:它由赛场确定,落在下面的 dirtGrade 判定。
   if (c.undetermined !== undefined && c.undetermined.length > 0) return false;
-  if (c.tactics !== undefined && !c.tactics.includes(runner.tactic)) return false;
+  if (c.tactics !== undefined && !c.tactics.includes(runner.tactic) &&
+      !(runner.tactic === 'oonige' && c.tactics.includes('nige'))) return false;
   if (c.distanceTypes !== undefined && (course.distanceType === undefined || !c.distanceTypes.includes(course.distanceType))) return false;
   if (c.surfaces !== undefined && !c.surfaces.includes(course.surface)) return false;
   if (c.venues !== undefined && !c.venues.includes(course.venue)) return false;

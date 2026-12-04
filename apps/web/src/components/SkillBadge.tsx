@@ -34,9 +34,10 @@ interface Props {
   name?: string;
   variants?: readonly SkillEntry[];
   onActivate?: () => void;
+  iconOnly?: boolean;
 }
 
-export function SkillBadge({ skill, name = skill.name, variants = [skill], onActivate }: Props): JSX.Element {
+export function SkillBadge({ skill, name = skill.name, variants = [skill], onActivate, iconOnly = false }: Props): JSX.Element {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLSpanElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -73,7 +74,7 @@ export function SkillBadge({ skill, name = skill.name, variants = [skill], onAct
     <>
       <span
         ref={trigger}
-        className={`skill-badge skill-badge--${rarity}`}
+        className={`skill-badge skill-badge--${rarity}${iconOnly ? ' skill-badge--icon-only' : ''}`}
         tabIndex={0}
         role={onActivate ? 'button' : undefined}
         aria-describedby={open ? tooltipId : undefined}
@@ -81,6 +82,10 @@ export function SkillBadge({ skill, name = skill.name, variants = [skill], onAct
         onMouseLeave={() => setOpen(false)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
+        onClick={onActivate === undefined ? undefined : event => {
+          event.stopPropagation();
+          onActivate();
+        }}
         onKeyDown={event => {
           if (event.key === 'Escape') setOpen(false);
           if (onActivate && (event.key === 'Enter' || event.key === ' ')) {
@@ -92,7 +97,7 @@ export function SkillBadge({ skill, name = skill.name, variants = [skill], onAct
         {icon ? <img className="skill-badge-icon" src={icon} alt="" /> : (
           <span className={`skill-badge-icon skill-effect-icon skill-effect-icon--${effect?.type ?? 'other'}`} role="img" aria-label={category}>{glyph}</span>
         )}
-        <span className="name">{name}</span>
+        {iconOnly ? <span className="skill-badge-hidden-name">{name}</span> : <span className="name">{name}</span>}
       </span>
       {open && createPortal(
         <div ref={popup} id={tooltipId} className="skill-tooltip" role="tooltip">

@@ -1,6 +1,8 @@
 import { restrictionSatisfied } from './restriction';
 import type { ActivationCounter, FiredSkill, PrereqContext, SkillConfig, SkillPrereq } from './types';
 
+const GREAT_ESCAPE_SKILL_ID = '202051';
+
 /** 去掉分支后缀:203061-b2 → 203061 */
 export function baseIdOf(id: string): string {
   return id.replace(/-b\d+$/, '');
@@ -59,6 +61,8 @@ export function prereqSatisfied(p: SkillPrereq, ctx: PrereqContext): boolean {
   }
   if (p.usedSkillBaseIds !== undefined && p.usedSkillBaseIds.length > 0) {
     const used = new Set(ctx.fired.map(f => baseIdOf(f.skillId)));
+    // 大逃跑法已包含「大差距领跑」的起跑效果，供指定技能的发动前提判定。
+    if (ctx.runner.tactic === 'oonige') used.add(GREAT_ESCAPE_SKILL_ID);
     for (const id of p.usedSkillBaseIds) if (!used.has(id)) return false;
   }
   if (p.ownedSkillBaseIds !== undefined && p.ownedSkillBaseIds.length > 0) {

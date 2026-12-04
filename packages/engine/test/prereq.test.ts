@@ -8,6 +8,7 @@ import { freshRunner, makeRunner, speedSkill, TOKYO_TURF_2400 as C } from './fix
 
 const skillsUrl = new URL('../../../data/skills.json', import.meta.url);
 const skills = JSON.parse(readFileSync(fileURLToPath(skillsUrl), 'utf8')) as SkillConfig[];
+const courses = JSON.parse(readFileSync(new URL('../../../data/courses.json', import.meta.url), 'utf8')) as Course[];
 const byId = (id: string): SkillConfig => {
   const s = skills.find(x => x.id === id);
   if (!s) throw new Error('技能未找到:' + id);
@@ -106,6 +107,23 @@ describe('发动前提:需已发动/已持有的具体技能', () => {
     expect(firedIds(simulate(C, freshRunner([dep])))).toEqual([]);
     // 999 即使因 unsupported 不发动,只要在牌组里,dependent 就能发动
     expect(firedIds(simulate(C, freshRunner([owned, dep])))).toEqual(['dep2']);
+  });
+
+  test.each([
+    ['best', '106402211-b1'],
+    ['good', '106402211-b2'],
+  ] as const)('中山 2500 米，干劲 %s：大逃下圣诞派对可在指定 1042 米发动', (motivation, expectedId) => {
+    const course = courses.find(c => c.id === 'c10506')!;
+    const party = [byId('106402211-b1'), byId('106402211-b2')];
+    const manualPositions = new Map(party.map(skill => [skill.id, 1042]));
+    const runner = freshRunner(party, {}, { tactic: 'oonige', motivation });
+    const { activations } = simulate(course, runner, { manualPositions });
+    expect(firedIds({ activations })).toEqual([expectedId]);
+    expect(activations[0]!.atMeter).toBeGreaterThanOrEqual(1042);
+    expect(activations[0]!.atMeter).toBeLessThan(1044);
+    expect(firedIds(simulate(course, {
+      ...runner, tactic: 'nige', skills: [byId('202051'), ...party],
+    }, { manualPositions }))).toEqual([]);
   });
 });
 

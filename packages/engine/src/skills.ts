@@ -111,6 +111,10 @@ export interface InstantState {
   readonly maxHp: number;
 }
 
+export function isPositiveRecovery(effect: SkillConfig['effects'][number]): boolean {
+  return effect.type === 'heal' && effect.value > 0;
+}
+
 /** 发动瞬间的一次性效果:即时速度提升(正值受增幅)、体力回复 */
 export function applyInstant(skill: SkillConfig, s: InstantState, mult: number): InstantState {
   let { v, hp } = s;

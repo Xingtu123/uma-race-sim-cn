@@ -1,20 +1,23 @@
 import { Fragment } from 'react';
 import { courseFixOf } from '@uma-race-sim/engine';
-import type { Aptitude, GroundCondition, Motivation, Season, Stats, Tactic, Weather } from '@uma-race-sim/engine';
+import type { Aptitude, GroundCondition, Motivation, RunawayCompetition, Season, Stats, Tactic, Weather } from '@uma-race-sim/engine';
 import {
   APTITUDES, COURSES, DEBUFF_TIERS, GROUND_LABEL, HEAL_TIERS, MOTIVATION_LABEL, ROTATION_LABEL, SEASON_LABEL, TACTIC_LABEL,
   WEATHER_LABEL, buildRunner, findCourse, type HealPlanItem, type UiConfig,
 } from '../lib/sim';
 import { SkillPicker } from './SkillPicker';
+import { CharacterPicker } from './CharacterPicker';
+import { canUseRunaway } from '../lib/characters';
 
 interface Props {
   config: UiConfig;
   onChange: (cfg: UiConfig) => void;
+  onCharacterSelect: (id: string | undefined) => boolean;
 }
 
 const STAT_KEYS: readonly (keyof Stats)[] = ['speed', 'stamina', 'power', 'guts', 'wisdom'];
 const STAT_LABEL: Record<keyof Stats, string> = { speed: '速度', stamina: '耐力', power: '力量', guts: '根性', wisdom: '智力' };
-const TACTICS: readonly Tactic[] = ['nige', 'senko', 'sashi', 'oikomi'];
+const TACTICS: readonly Tactic[] = ['oonige', 'nige', 'senko', 'sashi', 'oikomi'];
 const MOTIVATIONS: readonly Motivation[] = ['best', 'good', 'normal', 'bad', 'worst'];
 
 /** 赛道补正说明行:门槛属性 + 当前配置下的补正值(自动或手动覆盖) */
@@ -37,7 +40,8 @@ function courseEnvNote(config: UiConfig): string {
   return `${rot}${dist} · ${basis} · 场地 ${GROUND_LABEL[config.groundCondition]} · 天气 ${WEATHER_LABEL[config.weather]} · 季节 ${SEASON_LABEL[config.season]}`;
 }
 
-export function ConfigPanel({ config, onChange }: Props): JSX.Element {
+export function ConfigPanel({ config, onChange, onCharacterSelect }: Props): JSX.Element {
+  const runawayAllowed = canUseRunaway(config.characterId);
   const set = (patch: Partial<UiConfig>): void => onChange({ ...config, ...patch });
   const setStat = (k: keyof Stats, value: number): void => set({ stats: { ...config.stats, [k]: value } });
 
@@ -83,6 +87,7 @@ export function ConfigPanel({ config, onChange }: Props): JSX.Element {
 
   return (
     <div className="panel config-panel">
+      <CharacterPicker selectedId={config.characterId} onSelect={onCharacterSelect} />
       <section>
         <h2>属性设定</h2>
         <div className="stats-grid">
@@ -107,8 +112,35 @@ export function ConfigPanel({ config, onChange }: Props): JSX.Element {
         <div className="field-grid">
           <label htmlFor="cfg-tactic">脚质</label>
           <select id="cfg-tactic" value={config.tactic} onChange={e => set({ tactic: e.target.value as Tactic })}>
-            {TACTICS.map(t => <option key={t} value={t}>{TACTIC_LABEL[t]}</option>)}
+            {TACTICS.map(t => {
+              const unavailable = t === 'oonige' && !runawayAllowed;
+              return (
+                <option key={t} value={t} disabled={unavailable}>
+                  {unavailable ? '大逃（当前角色不可用）' : TACTIC_LABEL[t]}
+                </option>
+              );
+            })}
           </select>
+          {config.tactic === 'oonige' && (
+            <>
+              <label htmlFor="cfg-runaway-competition">大逃争位</label>
+              <select id="cfg-runaway-competition" value={config.runawayCompetition ?? 'none'}
+                onChange={e => set({ runawayCompetition: e.target.value as RunawayCompetition })}>
+                <option value="none">单大逃</option>
+                <option value="normal">双大逃争位（耗体 ×3.5）</option>
+                <option value="rushed">双大逃争位并焦躁（耗体 ×7.7）</option>
+              </select>
+              {config.runawayCompetition !== undefined && config.runawayCompetition !== 'none' && (
+                <>
+                  <label htmlFor="cfg-runaway-aptitude">逃马适性</label>
+                  <select id="cfg-runaway-aptitude" value={config.runawayAptitude ?? 'A'}
+                    onChange={e => set({ runawayAptitude: e.target.value as Aptitude })}>
+                    {APTITUDES.map(a => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </>
+              )}
+            </>
+          )}
           <label htmlFor="cfg-dapt">距离适性</label>
           <select id="cfg-dapt" value={config.distanceAptitude} onChange={e => set({ distanceAptitude: e.target.value as Aptitude })}>
             {APTITUDES.map(a => <option key={a} value={a}>{a}</option>)}
@@ -134,6 +166,9 @@ export function ConfigPanel({ config, onChange }: Props): JSX.Element {
             <option value={1}>标准(×1.0)</option>
           </select>
         </div>
+        {config.tactic === 'oonige' && config.runawayCompetition !== undefined && config.runawayCompetition !== 'none' && (
+          <p className="note">争位情景假定两匹大逃在约 150 米并跑，持续时间由根性、逃马适性和赛道分段决定。</p>
+        )}
         <p className="note">{courseFixNote(config)}</p>
       </section>
 
@@ -197,6 +232,28 @@ export function ConfigPanel({ config, onChange }: Props): JSX.Element {
 
       <section>
         <h2>技能</h2>
+        <label>
+          <input type="checkbox" checked={config.conditionalRates !== undefined} onChange={event =>
+            set({ conditionalRates: event.target.checked ? { first: 100, repeat: 0 } : undefined })} />
+          按临场发动概率估算
+        </label>
+        {config.conditionalRates !== undefined && (
+          <>
+            <div className="field-grid condition-rate-grid">
+              <label htmlFor="conditional-first">首次（%）</label>
+              <input id="conditional-first" type="number" min={0} max={100} value={config.conditionalRates.first}
+                onChange={event => set({ conditionalRates: {
+                  ...config.conditionalRates!, first: Math.min(100, Math.max(0, Number(event.target.value))),
+                } })} />
+              <label htmlFor="conditional-repeat">再发动（%）</label>
+              <input id="conditional-repeat" type="number" min={0} max={100} value={config.conditionalRates.repeat}
+                onChange={event => set({ conditionalRates: {
+                  ...config.conditionalRates!, repeat: Math.min(100, Math.max(0, Number(event.target.value))),
+                } })} />
+            </div>
+            <p className="note">共用于有临场条件的技能。再发动概率以前一次成功为前提，仍需满足冷却与赛道条件。初始 100% / 0% 与一次发动参考情景一致。</p>
+          </>
+        )}
         <SkillPicker
           selected={config.skillIds}
           onChange={ids => set({ skillIds: ids })}

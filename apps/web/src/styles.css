@@ -22,7 +22,7 @@ body {
   font-size: 14px;
 }
 
-.app { max-width: 1280px; margin: 0 auto; padding: 16px; }
+.app { max-width: 1480px; margin: 0 auto; padding: 16px; }
 
 header.app-header {
   display: grid;
@@ -65,21 +65,24 @@ header.app-header .sub { color: var(--muted); font-size: 12px; }
 
 .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px; }
 .layout > * { min-width: 0; }
-.config-panel { display: grid; align-content: start; gap: 12px; }
+.config-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
+.config-panel > section, .config-panel input, .config-panel select { min-width: 0; }
+.config-panel .note { overflow-wrap: anywhere; }
 .race-panels { display: grid; grid-template-rows: auto auto 1fr; gap: 12px; }
 .skill-ranking { grid-column: 1 / -1; }
-@media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
 
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; box-shadow: 0 1px 2px #0f172a0d; min-width: 0; }
 .panel h2 { font-size: 13px; margin: 4px 0 10px; color: var(--muted); font-weight: 600; letter-spacing: 0.05em; }
 
 /* 属性:两列(标签+输入框)一组,共两组一行 */
-.stats-grid { display: grid; grid-template-columns: repeat(2, 48px 1fr); gap: 6px 8px; align-items: center; }
+.stats-grid { display: grid; grid-template-columns: repeat(2, 48px minmax(0, 1fr)); gap: 6px 8px; align-items: center; }
 .stats-grid label { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 /* 适性与跑法:单组(标签+下拉)一行 */
 .field-grid { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 8px; align-items: center; }
 .field-grid label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.condition-rate-grid { margin-top: 6px; }
 
 /* 耐力试算:每档一行(档位标签 / 数量 / 发动位置) */
 .heal-grid { display: grid; grid-template-columns: 64px 52px 68px; gap: 5px 8px; align-items: center; }
@@ -126,6 +129,7 @@ input:focus, select:focus, input[type='text']:focus { outline: 2px solid #2563eb
   padding: 2px 10px;
   font-size: 12px;
   cursor: pointer;
+  max-width: 100%;
 }
 .chip:hover { border-color: var(--warn); }
 .chip .idx { color: var(--accent); font-weight: 700; }
@@ -144,6 +148,35 @@ input:focus, select:focus, input[type='text']:focus { outline: 2px solid #2563eb
 .skill-action--remove { margin-inline-start: 2px; color: var(--muted); }
 .skill-action--remove:hover { color: var(--warn); border-color: var(--warn); }
 .skill-action:disabled { color: var(--muted); background: var(--panel2); cursor: default; }
+
+.character-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.character-choice, .character-card {
+  border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+  color: var(--text); font: inherit; cursor: pointer;
+}
+.character-choice { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; max-width: 100%; }
+.character-choice img { flex: none; }
+.character-choice span { min-width: 0; overflow-wrap: anywhere; }
+.character-choice:hover, .character-card:hover, .character-card[aria-pressed='true'] { border-color: var(--accent); background: #eff6ff; }
+.character-choice img, .character-card img { border-radius: 6px; object-fit: cover; }
+.character-picker { margin-top: 8px; }
+.character-picker input {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); color: var(--text); font: inherit;
+}
+.character-groups {
+  max-height: 16rem; overflow: auto; align-content: start; padding: 2px; margin-top: 6px;
+}
+.character-group + .character-group { border-top: 1px solid var(--border); margin-top: 7px; padding-top: 7px; }
+.character-group h3 { margin: 0 0 4px; font-size: 12px; }
+.character-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
+.character-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px;
+  font-size: 11px; line-height: 1.3; overflow-wrap: anywhere;
+}
+.evolution-controls { display: inline-flex; flex-direction: column; gap: 4px; margin-right: 6px; vertical-align: middle; }
+.evolution-routes { display: grid; gap: 3px; justify-items: stretch; }
+.evolution-routes .skill-badge { cursor: pointer; }
 
 .badge { font-size: 10px; border-radius: 4px; padding: 1px 5px; margin-left: 6px; white-space: nowrap; }
 .badge.precise { background: #dcfce7; color: #15803d; }
@@ -218,6 +251,14 @@ input:focus, select:focus, input[type='text']:focus { outline: 2px solid #2563eb
 .skill-tooltip-model { padding-top: 5px; margin-top: 6px; border-top: 1px solid #455673; }
 
 .track-wrap { position: relative; }
+.track-scale { position: relative; border-top: 1px solid #b4c0d1; }
+.track-scale-tick { position: absolute; top: 0; height: 5px; border-left: 1px solid #64748b; }
+.track-scale-label {
+  position: absolute; display: flex; flex-direction: column; text-align: center;
+  font: 11px/13px system-ui; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.track-scale-label > span { overflow: hidden; text-overflow: ellipsis; }
+.track-scale-label > b { font-weight: 600; color: var(--text); }
 .track-skill-markers { position: absolute; inset: 0; pointer-events: none; }
 .track-skill-name {
   position: absolute;
@@ -268,6 +309,15 @@ input:focus, select:focus, input[type='text']:focus { outline: 2px solid #2563eb
 table.ablation { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.ablation th, table.ablation td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 table.ablation th { color: var(--muted); font-weight: 500; font-size: 12px; }
+.ablation-sort { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ablation-sort-buttons { display: inline-flex; gap: 2px; }
+.ablation-sort-buttons button {
+  width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--panel); color: var(--muted); font: 10px system-ui; cursor: pointer;
+}
+.ablation-sort-buttons button:hover, .ablation-sort-buttons button[aria-pressed='true'] {
+  color: var(--accent); border-color: var(--accent); background: #eff6ff;
+}
 table.ablation th.left, table.ablation td.left { text-align: left; }
 table.ablation .meta { color: var(--muted); font-size: 11px; }
 table.ablation tfoot td { color: var(--muted); }
@@ -277,6 +327,9 @@ table.ablation .neg { color: var(--warn); }
 .note { color: var(--muted); font-size: 11px; line-height: 1.6; margin-top: 8px; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 11px; margin-top: 6px; }
 .legend .k { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.legend .track-shape-key { position: relative; width: 17px; }
+.track-shape-key::before { content: ''; position: absolute; inset: 4px 2px 0; border-top: 2px solid currentColor; }
+.track-shape-key--corner::before { inset-block-start: 2px; border-radius: 50% 50% 0 0; }
 .legend .track-skill-key { width: 4px; border-left: 2px dashed #2563eb; border-radius: 0; }
 .legend .track-skill-key--approx { border-left-color: #b45309; }
 
