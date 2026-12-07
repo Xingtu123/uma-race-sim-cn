@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { SimResult } from '@uma-race-sim/engine';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
 interface Props {
-  x: Float64Array;
-  t: Float64Array;
-  v: Float64Array;
-  hpPct: Float64Array;
+  distance: number;
+  result: SimResult;
   /** 两图联动悬停:App 持有的全局悬停距离(null = 无);onHover 上报本图光标位置 */
   hoverMeter: number | null;
   onHover: (m: number | null) => void;
@@ -72,7 +71,9 @@ function makeTooltipPlugin(
 }
 
 /** 速度 + 剩余体力 双轴曲线(横轴=距离),悬浮显示具体数值;悬停与赛道条双向联动 */
-export function Chart({ x, t, v, hpPct, hoverMeter, onHover, onPlotArea }: Props): JSX.Element {
+export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Props): JSX.Element {
+  const { x, t, v, hp, maxHp } = result;
+  const hpPct = useMemo(() => hp.map(value => value / maxHp * 100), [hp, maxHp]);
   const elRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -145,7 +146,7 @@ export function Chart({ x, t, v, hpPct, hoverMeter, onHover, onPlotArea }: Props
         },
       ],
       scales: {
-        x: { min: 0, max: x[x.length - 1] ?? 1, time: false },
+        x: { min: 0, max: distance, time: false },
         v: { range: (u, min, max) => [Math.floor(min - 0.5), Math.ceil(max + 0.5)] as [number, number] },
         pct: { range: [0, 105] as [number, number] },
       },
@@ -159,7 +160,7 @@ export function Chart({ x, t, v, hpPct, hoverMeter, onHover, onPlotArea }: Props
       u.destroy();
       if (tip.parentElement === el) el.removeChild(tip);
     };
-  }, [width, x, t, v, hpPct]);
+  }, [width, distance, x, t, v, hpPct]);
 
   // 两图联动:赛道条悬停 → 曲线图光标移到对应距离(setCursor 吸附最近数据点并触发 tooltip)
   useEffect(() => {
@@ -170,7 +171,7 @@ export function Chart({ x, t, v, hpPct, hoverMeter, onHover, onPlotArea }: Props
   }, [hoverMeter]);
 
   return (
-    <div className="chart-wrap" ref={wrapRef}>
+    <div className="chart-wrap" role="region" aria-label="速度和剩余体力" ref={wrapRef}>
       <div ref={elRef} />
       <div className="chart-tooltip" ref={tipRef} />
     </div>

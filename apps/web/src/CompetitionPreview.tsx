@@ -2,21 +2,22 @@ import { useEffect, useMemo, useState } from 'react';
 import { realStraights } from '@uma-race-sim/engine';
 import type { Course, RunnerConfig, Stats } from '@uma-race-sim/engine';
 import { AblationTable } from './components/AblationTable';
+import { Chart } from './components/Chart';
 import { SkillPicker } from './components/SkillPicker';
 import { CompetitionLineup } from './components/CompetitionLineup';
 import { SkillRanking } from './components/SkillRanking';
 import { TrackBar } from './components/TrackBar';
-import { COMPETITIONS, COMPETITION_TACTICS, type Competition, type CompetitionEnvironment, type CompetitionTactic } from './lib/competition';
+import { COMPETITION_HREF, COMPETITIONS, COMPETITION_TACTICS, type Competition, type CompetitionEnvironment, type CompetitionTactic } from './lib/competition';
 import { readCompetitionSkillTrial, writeCompetitionSkillTrial } from './lib/savedConfig';
 import { useSkillTrial } from './lib/useSkillTrial';
 import { isHintLevel, type HintLevels } from './lib/skillPoints';
 import {
-  APTITUDES, DEFAULT_CONFIG, GROUND_LABEL, MOTIVATION_LABEL, SEASON_LABEL, TACTIC_LABEL,
+  APTITUDES, DEFAULT_CONFIG, GROUND_LABEL, MAX_SELECTED_SKILLS, MOTIVATION_LABEL, SEASON_LABEL, TACTIC_LABEL,
   WEATHER_LABEL, buildRunner, findCourse,
 } from './lib/sim';
 import './competition.css';
 
-const SECTIONS = { course: '赛道概览', ranking: '技能排行', lineup: '阵容配卡' } as const;
+const SECTIONS = { course: '赛道概览', lineup: '阵容配卡', ranking: '技能排行' } as const;
 type Section = keyof typeof SECTIONS;
 const STAT_LABELS: Record<keyof Stats, string> = { speed: '速度', stamina: '耐力', power: '力量', guts: '根性', wisdom: '智力' };
 
@@ -57,6 +58,7 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
       {section === 'course' && (
         <CompetitionCourseTrial course={course} runner={runners.get(tactic)!} tactic={tactic} onTacticChange={setTactic}
           environment={environment} environmentSource={event.environmentSource}
+          environmentSourceLabel={event.environmentSourceLabel}
           onEnvironmentChange={environmentEditable ? setAdjustedEnvironment : undefined}
           skillIds={trial.skillIds} chosenPositions={trial.chosenPositions}
           onSkillsChange={skillIds => setTrial(current => ({
@@ -71,6 +73,10 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
             return { ...current, chosenPositions };
           })} />
       )}
+
+      <div hidden={section !== 'lineup'}>
+        <CompetitionLineup competition={event} course={course} runners={runners} active={section === 'lineup'} onRank={next => { setTactic(next); setSection('ranking'); }} />
+      </div>
 
       <section className="competition-ranking" hidden={section !== 'ranking'} aria-label="大赛四跑法排行">
         <div className="panel competition-reference">
@@ -98,21 +104,23 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
             </select></label>
           </div>
         </div>
-        <SkillRanking course={course} runner={runners.get(tactic)!} selected={[]} hintLevels={hintLevels}
+        <SkillRanking course={course} runner={runners.get(tactic)!} selected={trial.skillIds} hintLevels={hintLevels}
+          onAdd={ids => setTrial(current => {
+            const missing = ids.filter(id => !current.skillIds.includes(id));
+            if (missing.length === 0 || current.skillIds.length + missing.length > MAX_SELECTED_SKILLS) return current;
+            return { ...current, skillIds: [...current.skillIds, ...missing] };
+          })}
           onHintChange={(id, level) => {
             if (isHintLevel(level)) setHintLevels(current => ({ ...current, [id]: level }));
           }} />
       </section>
 
-      <div hidden={section !== 'lineup'}>
-        <CompetitionLineup competition={event} course={course} runners={runners} active={section === 'lineup'} onRank={next => { setTactic(next); setSection('ranking'); }} />
-      </div>
     </>
   );
 }
 
 function CompetitionCourseTrial({
-  course, runner, tactic, onTacticChange, environment, environmentSource, onEnvironmentChange,
+  course, runner, tactic, onTacticChange, environment, environmentSource, environmentSourceLabel, onEnvironmentChange,
   skillIds, chosenPositions, onSkillsChange, onPositionChange,
 }: {
   course: Course;
@@ -121,6 +129,7 @@ function CompetitionCourseTrial({
   onTacticChange: (value: CompetitionTactic) => void;
   environment: CompetitionEnvironment;
   environmentSource: string;
+  environmentSourceLabel: string;
   onEnvironmentChange?: (value: CompetitionEnvironment) => void;
   skillIds: readonly string[];
   chosenPositions: ReadonlyMap<string, number>;
@@ -128,6 +137,7 @@ function CompetitionCourseTrial({
   onPositionChange: (id: string, meter: number | undefined) => void;
 }): JSX.Element {
   const [hoverMeter, setHoverMeter] = useState<number | null>(null);
+  const [plotArea, setPlotArea] = useState<{ left: number; width: number }>();
   const { result, report, skillOrder, manualPositions, describePoint } = useSkillTrial(course, runner, skillIds, chosenPositions);
   const lastCorner = course.corners.at(-1);
   const lastStraight = realStraights(course).at(-1);
@@ -168,7 +178,8 @@ function CompetitionCourseTrial({
         </div>
         <TrackBar course={course} tall activations={result.activations} skillOrder={skillOrder}
           spurtStartMeter={result.spurtStartMeter} spurtStartSec={result.spurtStartSec} exhaustedAtMeter={result.exhaustedAtMeter}
-          hoverMeter={hoverMeter} onHover={setHoverMeter} describePoint={describePoint} />
+          hoverMeter={hoverMeter} onHover={setHoverMeter} align={plotArea} describePoint={describePoint} />
+        <Chart distance={course.distance} result={result} hoverMeter={hoverMeter} onHover={setHoverMeter} onPlotArea={setPlotArea} />
         <dl className="competition-metrics">
           <div><dt>中盘起点</dt><dd>{course.phaseBounds.midStart} 米</dd></div>
           <div><dt>终盘起点</dt><dd>{course.phaseBounds.lateStart} 米</dd></div>
@@ -176,7 +187,7 @@ function CompetitionCourseTrial({
           {lastStraight !== undefined && <div><dt>最终直线起点</dt><dd>{lastStraight[0]} 米</dd></div>}
         </dl>
         <p className="note competition-environment-source">默认环境参考<a href={environmentSource}
-          target="_blank" rel="noopener noreferrer">日服同赛道往期公告</a>，简中服正式环境待确认。</p>
+          target="_blank" rel="noopener noreferrer">{environmentSourceLabel}</a>，简中服正式环境待确认。</p>
       </section>
       <section className="panel competition-skill-trial" aria-labelledby="competition-skill-trial-heading">
         <h2 id="competition-skill-trial-heading">技能试算</h2>
@@ -192,17 +203,35 @@ function CompetitionCourseTrial({
   );
 }
 
-export function CompetitionPreview(): JSX.Element {
-  const [id, setId] = useState(COMPETITIONS[0]!.id);
-  const event = COMPETITIONS.find(item => item.id === id) ?? COMPETITIONS[0]!;
+export function CompetitionPreview({ eventId }: { eventId?: string } = {}): JSX.Element {
+  const event = COMPETITIONS.find(item => item.id === eventId);
   return (
     <div className="app competition-preview">
-      {COMPETITIONS.length > 1 && <label className="competition-select">选择赛事
-        <select value={event.id} onChange={e => setId(e.target.value)}>
-          {COMPETITIONS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>}
-      <CompetitionEvent key={event.id} event={event} />
+      {event === undefined ? (
+        <section className="competition-gallery" aria-labelledby="competition-gallery-title">
+          <h1 id="competition-gallery-title">选择大赛</h1>
+          <ul className="competition-gallery-grid">
+            {COMPETITIONS.map(item => (
+              <li key={item.id}>
+                <a className="competition-gallery-card" href={`${COMPETITION_HREF}/${item.id}`}>
+                  {item.banner !== undefined && <img className="competition-gallery-banner" src={item.banner.image} alt="" />}
+                  <div className="competition-gallery-caption">
+                    <h2>{item.name}</h2>
+                    <span>{item.layout} · {item.format === 'loh' ? '群英联赛' : '冠军集会'}</span>
+                  </div>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <>
+          <a className="toolbox-back competition-return" href={COMPETITION_HREF}>
+            <span aria-hidden="true">←</span> 返回大赛选择
+          </a>
+          <CompetitionEvent key={event.id} event={event} />
+        </>
+      )}
     </div>
   );
 }

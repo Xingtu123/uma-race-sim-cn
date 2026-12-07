@@ -122,7 +122,13 @@
   text-decoration: none;
 }
 
-.toolbox-tile:hover { background: #f3f8ef; border-color: #94b29a; }
+a.toolbox-tile:hover { background: #f3f8ef; border-color: #94b29a; }
+.toolbox-tile--reserved {
+  min-height: 84px;
+  border-style: dashed;
+  background: transparent;
+  color: #4b6457;
+}
 .toolbox-tile h3 { font-size: 18px; margin: 0 0 5px; }
 .toolbox-tile p { margin: 0; color: #4b6457; line-height: 1.55; }
 .toolbox-tile-arrow { color: #246a50; font-size: 22px; }

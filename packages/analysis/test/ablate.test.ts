@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { simulate } from '@uma-race-sim/engine';
-import { ablate, conditionalActivationCount } from '../src/ablate';
+import { ablate, conditionalActivationCount, samplingSpans, weightedPositionSamples } from '../src/ablate';
 import { freshRunner, speedSkill, TOKYO_TURF_2400 as C } from '@uma-race-sim/engine/test/fixtures';
 import type { SkillConfig } from '@uma-race-sim/engine';
 
@@ -246,16 +246,23 @@ describe('逐次发动拆分(带冷却、同场多次发动)', () => {
     expect(row.firingSamples).toBeUndefined();
   });
 
-  test('临场技能默认一次，概率按零次、一次和两次的完整轨迹加权', () => {
-    const runner = freshRunner([{ ...xianzou, conditionalPosition: true }]);
+  test('临场技能默认一次，零次和多次的概率与首次发动位置联合加权', () => {
+    const skill = { ...xianzou, conditionalPosition: true };
+    const runner = freshRunner([skill]);
     const reference = ablate(C, runner);
-    const two = simulate(C, runner, { conditionalActivationLimits: new Map([['xz', 2]]) });
     const zero = simulate(C, { ...runner, skills: [] });
     expect(reference.rows[0]!.activationCount).toBe(1);
-    expect(two.activations).toHaveLength(2);
+    const nominal = simulate(C, runner);
+    const positions = [...weightedPositionSamples(samplingSpans(skill, C, nominal))];
+    const totalWeight = positions.reduce((sum, { weight }) => sum + weight, 0);
+    const expectedSeconds = positions.reduce((sum, { meter, weight }) => {
+      const options = { sampledPositions: new Map([['xz', meter]]), recordTrajectory: false };
+      const one = simulate(C, runner, { ...options, conditionalActivationLimits: new Map([['xz', 1]]) });
+      const two = simulate(C, runner, { ...options, conditionalActivationLimits: new Map([['xz', 2]]) });
+      return sum + weight * (0.45 * (zero.finishTimeSec - one.finishTimeSec) + 0.15 * (zero.finishTimeSec - two.finishTimeSec));
+    }, 0) / totalWeight;
     const withRates = ablate(C, runner, undefined, { first: 60, repeat: 25 });
-    const twoBodies = (zero.finishTimeSec - two.finishTimeSec) * two.spurtTargetSpeed / 2.5;
-    expect(withRates.rows[0]!.expectedBody).toBeCloseTo(0.45 * reference.rows[0]!.deltaBody + 0.15 * twoBodies, 8);
+    expect(withRates.rows[0]!.expectedBody).toBeCloseTo(expectedSeconds * nominal.spurtTargetSpeed / 2.5, 8);
     expect(withRates.rows[0]!.bodyRange?.[0]).toBe(0);
   });
 

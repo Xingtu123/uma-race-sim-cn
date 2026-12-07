@@ -3,7 +3,7 @@ import type {
 } from '@uma-race-sim/engine';
 import coursesJson from '../../../../data/courses.json';
 import skillsJson from '../../../../data/skills.json';
-import type { ConditionalRates } from '@uma-race-sim/analysis';
+import { samplesActivationPosition, type ConditionalRates } from '@uma-race-sim/analysis';
 
 export interface SkillEntry extends SkillConfig {
   readonly nameJa?: string;
@@ -255,9 +255,9 @@ export function precisionLabel(skill: SkillConfig): string {
 export function precisionDetail(skill: SkillConfig): string {
   if (skill.precision === 'unsupported') return '当前引擎无法量化该技能的收益。';
   if (skill.conditionalPosition) {
-    return skill.randomPosition
-      ? '名次、阻挡等临场条件按成立处理，按技能自己的随机位置规则取样。'
-      : '名次、竞逐、阻挡等临场条件按成立处理，在首个符合模型规则的位置计算收益。';
+    return samplesActivationPosition(skill)
+      ? '假设临场条件成立，在可发动区间内按距离取样估算收益。'
+      : '临场条件按成立处理，发动位置按技能规则计算。';
   }
   if (skill.randomPosition) return '发动位置由区段规则抽样，给定发动位置后按效果数值计算。';
   return skill.precision === 'precise' ? '模型可根据当前配置与比赛状态判定发动。' : '部分规则由当前模型简化。';

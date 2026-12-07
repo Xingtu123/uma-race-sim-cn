@@ -1,9 +1,11 @@
 import type { GroundCondition, Season, Tactic, Weather } from '@uma-race-sim/engine';
 import supportData from '../../../../data/support-roster.json';
 import wikiLinks from '../../../../data/competition-wiki-links.json';
+import hanshinMileBanner from '../assets/hanshin-mile-tw.png';
 import hanshinSprintBanner from '../assets/hanshin-sprint-tw.png';
 import { findCharacter, findInheritedUnique, type CharacterCard } from './characters';
 
+export const COMPETITION_HREF = '#/tools/competition';
 export const COMPETITION_TACTICS = ['nige', 'senko', 'sashi', 'oikomi'] as const;
 export type CompetitionTactic = (typeof COMPETITION_TACTICS)[number];
 
@@ -20,11 +22,14 @@ export interface Competition {
   format: 'championsMeeting' | 'loh';
   layout: string;
   entrants: number;
-  scenario?: 'larc';
+  scenario?: 'larc' | 'uaf';
   environment: CompetitionEnvironment;
   environmentSource: string;
+  environmentSourceLabel: string;
   banner?: { image: string; alt: string; sourceUrl: string; sourceLabel: string };
 }
+
+const hanshinMileNotice = 'https://uma.komoejoy.com/news/detail?id=6fcd1467fcca432bb313c91656704097';
 
 export const COMPETITIONS: readonly Competition[] = [{
   id: 'cn-hanshin-1400',
@@ -36,10 +41,28 @@ export const COMPETITIONS: readonly Competition[] = [{
   scenario: 'larc',
   environment: { groundCondition: 1, weather: 2, season: 4 },
   environmentSource: 'https://wiki.biligame.com/umamusume/レースイベント「チャンピオンズミーティング_SPRINT」開催！',
+  environmentSourceLabel: '日服同赛道往期公告',
   banner: {
     image: hanshinSprintBanner,
     alt: '冠軍集會 SPRINT · 阪神草地 1400 米',
     sourceUrl: 'https://uma.komoejoy.com/news/detail?id=65c6aa2ca79c4c30be788d39c07df310',
+    sourceLabel: '繁中服往期官方横幅',
+  },
+}, {
+  id: 'cn-hanshin-1600',
+  name: '樱花赏 · 阪神草地 1600 米',
+  courseId: 'c10903',
+  format: 'championsMeeting',
+  layout: '外圈',
+  entrants: 3,
+  scenario: 'uaf',
+  environment: { groundCondition: 0, weather: 1, season: 1 },
+  environmentSource: hanshinMileNotice,
+  environmentSourceLabel: '繁中服同赛道往期公告',
+  banner: {
+    image: hanshinMileBanner,
+    alt: '樱花赏参考横幅 · 冠軍集會 MILE · 阪神草地 1600 米',
+    sourceUrl: hanshinMileNotice,
     sourceLabel: '繁中服往期官方横幅',
   },
 }];
@@ -131,6 +154,7 @@ export function scenarioGoldSkillIds(competition: Competition, supportIds: reado
   rewards: string[];
   withChoices: string[];
 } {
+  if (competition.scenario === 'uaf') return { rewards: ['200511', '210301', '201701'], withChoices: [] };
   if (competition.scenario !== 'larc') return { rewards: [], withChoices: [] };
   const traineeChoice = LARC_TRAINEE_WITH.get(characterId?.slice(0, 4) ?? '');
   const traineeSkill = traineeChoice === undefined ? undefined : LARC_WITH_SKILLS.get(traineeChoice);

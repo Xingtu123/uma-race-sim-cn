@@ -1,8 +1,10 @@
 import { activationRegions, BODY_LENGTH_METERS, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, Region, RunnerConfig, SimOptions, SimResult, SkillConfig } from '@uma-race-sim/engine';
 
-/** 区段随机类技能的期望位置采样数(在满足区段全长上均匀取点;用于逐位置明细) */
+/** 在满足区段全长上均匀取点，用于逐位置明细。 */
 export const POSITION_SAMPLES = 7;
+export const POSITION_STEP_M = 5;
+export const MIN_POSITION_SAMPLES = 31;
 /** 联合蒙特卡洛抽样组数上限(按随机技能数量自适应,控制总模拟次数) */
 const MC_DRAWS_MAX = 24;
 /** 联合蒙特卡洛抽样组数下限 */
@@ -79,7 +81,7 @@ export interface AblationRow {
   /** 规则取位口径的马身收益 = 米差 / 2.5(供对照) */
   readonly deltaBody: number;
   /**
-   * 区段随机技能的逐位置收益明细，其他技能使用参考规则或手动设置。
+   * 逐位置收益明细，其他技能使用参考规则或手动设置。
    * 缺省表示没有对本技能的位置取样。
    */
   readonly positionSamples?: readonly PositionSample[];
@@ -127,7 +129,7 @@ export interface AblationReport {
   /** 全技能总收益的马身口径(= totalDeltaSec × 末脚目标速度 / 2.5,与逐行同一换算) */
   readonly totalDeltaBody: number;
   readonly rows: readonly AblationRow[];
-  /** 联合蒙特卡洛组数;undefined = 未启用(无随机位置技能) */
+  /** 位置或次数情景的模拟组数。 */
   readonly mcDraws?: number;
   /** Σ 单项收益的期望口径(各行 expectedBody 之和,联合随机环境) */
   readonly sumExpectedSec?: number;
@@ -172,9 +174,33 @@ function quantileToMeter(spans: readonly Region[], u: number): number {
   return spans[spans.length - 1]![1];
 }
 
+// 钓鱼、树花（大树快车／西野花）按技能落点判定。名次和前置竞逐决定能否发动。
+const fixedConditionalSkills = new Set(['100101', '900101', '100201', '900201', '100511', '900511']);
+
+export function samplesActivationPosition(skill: SkillConfig): boolean {
+  if (fixedConditionalSkills.has(skill.id)) return false;
+  if (skill.randomPosition) return true;
+  if (!skill.conditionalPosition) return false;
+  const kind = skill.condition.kind;
+  return kind !== 'raceStart' && kind !== 'positionPct' && kind !== 'distanceRun' && kind !== 'slopeExit'
+    && skill.effects.some(effect => effect.type !== 'passive');
+}
+
+export function* weightedPositionSamples(spans: readonly Region[]): Generator<{ meter: number; weight: number }> {
+  const length = spans.reduce((total, [start, end]) => total + end - start, 0);
+  const step = Math.min(POSITION_STEP_M, length / MIN_POSITION_SAMPLES);
+  for (const [start, end] of spans) {
+    const count = Math.ceil((end - start) / step);
+    const width = (end - start) / count;
+    for (let i = 0; i < count; i++) {
+      yield { meter: start + (i + 0.5) * width, weight: width };
+    }
+  }
+}
+
 /** 赛道上的候选发动位置。末脚与时间门槛使用参考轨迹，并在每次采样模拟中重新判定。 */
 export function samplingSpans(skill: SkillConfig, course: Course, reference: SimResult): readonly Region[] {
-  if (!skill.randomPosition) return [];
+  if (!samplesActivationPosition(skill)) return [];
   const condition = skill.condition;
   let earliest = 0;
   if (condition.kind === 'lastSpurt' || ('spurt' in condition && condition.spurt === true)) {
@@ -197,14 +223,14 @@ export function samplingSpans(skill: SkillConfig, course: Course, reference: Sim
  * 否则 3 个回复技能会各自背上「大招因此不发动」的 1.77 马身,同一份收益被重复计 3 次、Σ 项远大于总收益。
  * 依赖关系另外用 `dependentIds` 提示(从牌组删掉它才会连带失去那些技能)。
  *
- * 位置随机技能(触发代码含 *_random,randomPosition)的处理分两层:
+ * 区段随机和临场时机不确定的技能分两层:
  * 1. 逐位置明细(positionSamples):满足区段全长均匀取 K 点,逐点强制发动后做**单项消融**
  *    (同位置强制发动 vs 强制发动但去掉本技能效果)= 该落点的边际收益,口径与期望一致
  *    (2026-10-31 勘误:此前对比空场,明细混入了牌组其他技能的合计收益,与期望不可比);
  * 2. 联合蒙特卡洛期望(方案二):所有随机位置技能的发动位置联合拉丁超立方抽样
  *    (确定性、可复现),每组下跑全技能与逐技能 leave-one-out——
  *    Σ 单项与实测总收益的期望口径均来自联合随机环境,含技能间随机耦合。
- * 临场技能默认按规则取位显示一次参考发动，配置概率后与随机位置联合计算。
+ * 只有一个需要估算临场时机的技能时对整个候选区间分段加权。配置临场概率后，继续与位置联合计算。
  */
 export function ablate(
   course: Course, runner: RunnerConfig, manualPositions?: ReadonlyMap<string, number>, conditionalRates?: ConditionalRates,
@@ -228,9 +254,13 @@ export function ablate(
     .filter(s => !manualPositions?.has(s.id))
     .map(s => [s.id, samplingSpans(s, course, full)] as const)
     .filter(([, spans]) => spans.length > 0));
+  const singleConditional = applicableSkills.length === 1 && sampledSpans.size === 1
+    ? conditionalSkills.find(skill => !skill.randomPosition && sampledSpans.has(skill.id)) : undefined;
+  const intervalDraws = singleConditional === undefined ? undefined
+    : [...weightedPositionSamples(sampledSpans.get(singleConditional.id)!)];
   const mcDraws =
-    conditional && conditionalSkills.length > 1 ? 48 : sampledSpans.size > 0
-      ? Math.max(MC_DRAWS_MIN, Math.min(MC_DRAWS_MAX, Math.round(240 / (applicableSkills.length + 1)))) : undefined;
+    intervalDraws?.length ?? (conditional && conditionalSkills.length > 1 ? 48 : sampledSpans.size > 0
+      ? Math.max(MC_DRAWS_MIN, Math.min(MC_DRAWS_MAX, Math.round(240 / (applicableSkills.length + 1)))) : undefined);
   const drawCount = mcDraws ?? (conditional ? 1 : undefined);
 
   // 联合抽样表:第 d 组、第 i 个随机技能 → 发动位置(拉丁超立方:每组每技能各占一个分层)
@@ -242,7 +272,7 @@ export function ablate(
       entries.forEach(([id, spans], i) => {
         const phi = ((i + 1) * 0.6180339887498949) % 1;
         const u = (((d + 0.5) / drawCount + phi) % 1 + 1) % 1;
-        map.set(id, quantileToMeter(spans, u));
+        map.set(id, intervalDraws?.[d]?.meter ?? quantileToMeter(spans, u));
       });
       drawTable.push(map);
     }
@@ -256,6 +286,7 @@ export function ablate(
     const limits = conditionalRates !== undefined && conditionalSkills.length > 1
       ? conditionalActivationDraws(applicableSkills, drawCount, conditionalRates) : undefined;
     for (let d = 0; d < drawCount; d++) {
+      const positionWeight = intervalDraws?.[d]?.weight ?? 1;
       const options = { sampledPositions: drawTable[d]!, manualPositions, recordTrajectory: false };
       const measure = (weight: number, activationLimits?: ReadonlyMap<string, number>, reference?: SimResult): void => {
         const scenario = { ...options, conditionalActivationLimits: activationLimits };
@@ -270,18 +301,18 @@ export function ablate(
         const skillId = conditionalSkills[0]!.id;
         let weight = conditionalRates.first / 100;
         const repeat = conditionalRates.repeat / 100;
-        if (weight < 1) measure(1 - weight, new Map([[skillId, 0]]));
+        if (weight < 1) measure(positionWeight * (1 - weight), new Map([[skillId, 0]]));
         if (weight === 0) continue;
         const maxLimit = new Map([[skillId, repeat === 0 ? 1 : Infinity]]);
         const fullD = simulate(course, runner, { ...options, conditionalActivationLimits: maxLimit });
         const count = fullD.activations.filter(activation => activation.skillId === skillId).length;
         for (let limit = 1; limit < count && repeat < 1 && weight > 0; limit++) {
-          measure(weight * (1 - repeat), new Map([[skillId, limit]]));
+          measure(positionWeight * weight * (1 - repeat), new Map([[skillId, limit]]));
           weight *= repeat;
         }
-        if (weight > 0) measure(weight, maxLimit, fullD);
+        if (weight > 0) measure(positionWeight * weight, maxLimit, fullD);
       } else {
-        measure(1, limits?.[d]);
+        measure(positionWeight, limits?.[d]);
       }
     }
   }
@@ -289,7 +320,7 @@ export function ablate(
     xs.reduce((sum, sample) => sum + sample.time * sample.weight, 0) / xs.reduce((sum, sample) => sum + sample.weight, 0);
   const totalExpectedSec = totals.length > 0 ? mean(totals) : undefined;
   const totalExpectedCI =
-    totals.length > 1 && (!conditional || conditionalSkills.length !== 1)
+    intervalDraws === undefined && totals.length > 1 && (!conditional || conditionalSkills.length !== 1)
       ? 1.96 * Math.sqrt(totals.reduce((a, v) => a + (v.time - totalExpectedSec!) ** 2, 0) / (totals.length - 1)) / Math.sqrt(totals.length)
       : 0;
 

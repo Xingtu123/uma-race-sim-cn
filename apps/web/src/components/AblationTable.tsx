@@ -222,8 +222,8 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                           onClick={() => setExpanded(open ? null : r.skillId)}
                           title="在候选区间取多个发动位置，点击展开逐位置收益"
                         >
-                          {signed(body, 2)}（{skill?.conditionalPosition && conditionalRates === undefined ? '参考' : '平均'}{open ? '▲' : '▼'}）
-                        </button> : <span>{signed(body, 2)}（{skill?.conditionalPosition && conditionalRates === undefined ? '临场参考' : '联动平均'}）</span>}
+                          {signed(body, 2)}（平均{open ? '▲' : '▼'}）
+                        </button> : <span>{signed(body, 2)}（联动平均）</span>}
                         <div className="meta">
                           区间 {signed(r.bodyRange![0], 2)} ~ {signed(r.bodyRange![1], 2)}
                         </div>
@@ -291,13 +291,13 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
             {report.mcDraws !== undefined && report.totalExpectedBody !== undefined ? (
               <>
                 <tr>
-                  <td colSpan={4}>Σ 单项{conditionalReference ? '参考' : '平均'}收益（联合模拟 {report.mcDraws} 组）</td>
+                  <td colSpan={4}>Σ 单项平均收益（模拟 {report.mcDraws} 组）</td>
                   <td>
                     {signed(sumExpBody, 2)} 马身({signed(sumExpSec, 3)}s)
                   </td>
                 </tr>
                 <tr>
-                  <td colSpan={4}>整套技能{conditionalReference ? '参考' : '平均'}收益</td>
+                  <td colSpan={4}>整套技能平均收益</td>
                   <td>
                     {signed(report.totalExpectedBody, 2)} 马身({signed(totalExpSec, 3)}s
                     )
@@ -327,7 +327,7 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
         标「被依赖」的技能，从牌组里删掉会连带失去依赖它的技能。
         Σ单项 ≠ 总收益属正常:技能间存在交互。
         手动指定位置时，仍须满足当时的末脚状态和技能前提。带冷却技能的后续发动按原规则判定。
-        「平均」来自多组模拟。临场技能默认只参考一次发动，可在左侧设置首次与再发动的情景概率。图中发动标记和「逐次」使用参考轨迹。
+        「平均」来自多组模拟。临场技能默认假设发动一次，时机不确定的技能在可发动区间按距离取样。可在左侧设置首次和再发动概率。图中发动标记和「逐次」使用参考轨迹。
         固定位置技能也会随其他技能的发动位置产生联动区间。赛道条显示一条参考轨迹。
         同场多次发动的技能(带冷却)标「逐次」,点击展开每一次各值多少马身。
       </p>

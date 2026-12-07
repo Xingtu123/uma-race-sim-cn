@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { ComponentType } from 'react';
 import { App } from './App';
 import { CompetitionPreview } from './CompetitionPreview';
+import { COMPETITION_HREF } from './lib/competition';
 import './toolbox.css';
 
 interface Tool {
@@ -18,12 +19,13 @@ const raceSimulator: Tool = {
   description: '选择赛道、跑法和技能，查看发动位置、速度与体力曲线，比较技能的马身收益。',
   Component: App,
 };
-const tools: readonly Tool[] = [raceSimulator, {
-  href: '#/tools/competition',
+const competitionPreview: Tool = {
+  href: COMPETITION_HREF,
   title: '大赛预览',
-  description: '查看本期赛道和四跑法技能排行，搭配出战阵容与协助卡。',
+  description: '按赛事查看赛道和四跑法技能排行，搭配出战阵容与协助卡。',
   Component: CompetitionPreview,
-}];
+};
+const tools: readonly Tool[] = [raceSimulator, competitionPreview];
 
 function subscribeToHash(notify: () => void): () => void {
   window.addEventListener('hashchange', notify);
@@ -59,6 +61,14 @@ function Home(): JSX.Element {
               </a>
             </li>
           ))}
+          <li className="toolbox-tile toolbox-tile--reserved">
+            <span className="toolbox-track-mark" aria-hidden="true" />
+            <div>
+              <h3>批量多位马娘比赛模拟</h3>
+              <p>预留功能</p>
+            </div>
+          </li>
+          <li className="toolbox-tile toolbox-tile--reserved" aria-hidden="true" />
         </ul>
       </section>
     </div>
@@ -67,18 +77,20 @@ function Home(): JSX.Element {
 
 export function Toolbox(): JSX.Element {
   const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash, () => HOME);
-  const activeTool = tools.find(tool => tool.href === hash);
+  const competitionPrefix = `${COMPETITION_HREF}/`;
+  const eventId = hash.startsWith(competitionPrefix) ? hash.slice(competitionPrefix.length) : undefined;
+  const activeTool = eventId === undefined ? tools.find(tool => tool.href === hash) : competitionPreview;
   const mainRef = useRef<HTMLElement>(null);
-  const previousTool = useRef(activeTool);
+  const previousHash = useRef(hash);
 
   useEffect(() => {
     document.title = activeTool === undefined ? '赛马娘工具箱' : `${activeTool.title} · 赛马娘工具箱`;
-    if (previousTool.current !== activeTool) {
-      previousTool.current = activeTool;
+    if (previousHash.current !== hash) {
+      previousHash.current = hash;
       window.scrollTo(0, 0);
       mainRef.current?.focus({ preventScroll: true });
     }
-  }, [activeTool]);
+  }, [activeTool, hash]);
 
   return (
     <>
@@ -96,7 +108,8 @@ export function Toolbox(): JSX.Element {
         </div>
       </header>
       <main ref={mainRef} tabIndex={-1} className="toolbox-main">
-        {activeTool === undefined ? <Home /> : <activeTool.Component />}
+        {activeTool === undefined ? <Home /> :
+          activeTool === competitionPreview ? <CompetitionPreview eventId={eventId} /> : <activeTool.Component />}
       </main>
     </>
   );

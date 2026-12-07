@@ -1,4 +1,33 @@
 .competition-preview { max-width: 1440px; }
+.competition-gallery { max-width: 1240px; margin-inline: auto; }
+.competition-gallery h1 { margin: 0 0 16px; font-size: clamp(22px, 4vw, 30px); }
+.competition-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.competition-gallery-card {
+  box-sizing: border-box;
+  display: grid;
+  align-content: end;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+.competition-gallery-card:hover { border-color: #52866d; }
+.competition-gallery-card:focus-visible { outline: 2px solid #52866d; outline-offset: 3px; }
+.competition-gallery-banner { display: block; width: 100%; aspect-ratio: 936 / 228; object-fit: contain; }
+.competition-gallery-caption { padding: 10px 14px; }
+.competition-gallery-caption h2 { margin: 0 0 4px; font-size: 17px; }
+.competition-gallery-caption span { color: var(--muted); font-size: 13px; }
+.competition-return { display: inline-flex; margin-bottom: 12px; }
 .competition-header { width: min(100%, 936px); margin-inline: auto; }
 .competition-header h1 { margin: 0; font-size: clamp(20px, 3vw, 30px); line-height: 1.2; }
 .competition-banner { display: block; width: 100%; height: auto; border-radius: 8px; }
@@ -39,6 +68,7 @@
 .competition-environment-source { margin: 8px 0 0; }
 .competition-skill-trial .ablation-scroll { max-height: min(30rem, var(--ablation-table-height, 30rem)); }
 .competition-course { overflow: hidden; }
+.competition-course > .chart-wrap { margin-block: 12px; }
 .competition-course h2, .competition-skill-trial h2, .competition-reference h2 {
   font-size: 16px;
   color: #17372c;
@@ -53,8 +83,7 @@
 .competition-metrics div { background: #eef4ef; padding: 10px 12px; border-radius: 8px; }
 .competition-metrics dt { font-size: 12px; color: #4b6457; }
 .competition-metrics dd { margin: 5px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
-.competition-controls label, .competition-select { display: flex; align-items: center; gap: 5px; }
-.competition-select { max-width: 360px; margin-bottom: 12px; }
+.competition-controls label { display: flex; align-items: center; gap: 5px; }
 .competition-controls input[type='number'] { width: 75px; }
 .competition-controls select { width: auto; max-width: 100%; }
 .competition-controls input[type='search'] { width: min(210px, 100%); min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; }

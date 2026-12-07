@@ -90,16 +90,11 @@ node tools/clean-skills.ts    # 重新生成 skills.json(node 24 直跑 TS)
   仅作"重新测量"触发器——图表挂载/重建时赛道条自身感知不到,**没有这个触发器首屏就错位**。
   两图悬停联动经 App 的 hoverMeter 状态中转:任一图悬停 → 另一图显示同距离数据
   (Chart 用 u.setCursor 吸附最近数据点并弹 tooltip,TrackBar 画虚线 + tooltip)。
-- **位置采样与联合蒙特卡洛消融(方案二)**:触发代码含 `*_random` 的技能带 `randomPosition` 标记
-  (1118 条),其发动位置在满足区段内随机,规则取位(进区段即发动)只是随机的一个实现。
-  `ablate()` 两层处理(读 `packages/analysis/src/ablate.ts` 头注释再改):
-  ① 逐位置明细:满足区段全长(引擎 `sampleableSpans`)均匀取 7 点,经
-     `SimOptions.positionOverrides`(skillId → 米)强制发动后分别消融——展示"位置不同收益不同";
-  ② 联合蒙特卡洛期望:全部随机位置技能的发动点做联合拉丁超立方抽样(确定性可复现,
-     组数按技能数自适应 8~24),每组下跑全技能与逐技能 leave-one-out——
-     行级 expectedBody / 表尾 Σ与总收益的期望口径(±95%CI)均来自联合随机环境。
-  仅统计规则下确实发动的随机技能(装配限制不符的不采样);名次类条件(order_rate 等)
-  依赖名次状态,不可枚举,维持规则取位。
+- **位置采样与联合消融**: `samplingSpans()` 按赛道、参考末脚与计时门槛提供候选区间。区段随机及
+  临场时机不确定的技能在候选距离内取样，逐位置明细展示 7 点，其余技能按手动或参考位置发动。
+  单技能临场试算和排行榜单区间分支按最多 5 米分段加权。多技能试算在同一组位置、次数情景下逐项消融。
+  名次、追赶、并排等临场条件默认按成立估算。钓鱼、树花及其继承版按固定规则位置计算。
+  手动指定优先，末脚和技能前提须在模拟帧满足。
 
 ## 5. 本机环境坑(Windows + cmd,踩过的都在这)
 
@@ -146,10 +141,8 @@ node tools/clean-skills.ts    # 重新生成 skills.json(node 24 直跑 TS)
   —— 收益 ≈ x × 加速段时长(+0.25 ≈ 1.5~2 马身)。反之,末脚起点之后才发动、又在爬到原上限前结束的技能收益≈0。
   判定基准 `SimResult.spurtStartMeter/spurtStartSec`;消融 `carryOverSpeed` 用「完整 − 只去掉效果」在同位置的
   瞬时速度差(精确值)。**别再写「小 buff 完赛时间完全不变」这种绝对话** —— 只有不跨末脚起点时才成立。
-- **消融口径三分支(2026-10-25)**:只有触发代码含 `*_random` 的技能(1118 条)才有「位置在区段内随机」,
-  才给 `expectedBody`/`bodyRange`/`positionSamples`(位置采样 + 联合 MC)。**时机确定的技能
-  (开赛 X 秒后、终点前 X 米、末脚入口等)只有一个确定值,没有可抽样的分布 —— 别硬造期望**;
-  用户问「为什么没有期望」时先回查触发代码里有没有 `*_random`,没有就是设计如此。
+- **消融与发动时机**:按 `samplesActivationPosition()` 与赛道区间判断技能能否取样。纯计时、精确距离
+  等固定时机按规则取位。计时门槛和会改变首次时机的临场条件并存时，可在门槛后的候选区间取样。
   带冷却、同场多次发动的技能另走 `SimOptions.inertFirings`(只去掉第 i 次的效果,其余各次照常、
   仍记入 `fired`),消融报 `AblationRow.firingSamples`,UI 标「逐次」可展开;
   Σ逐次 与 `deltaBody`(整条都去掉)的差 = 前后段耦合,不是 bug。
@@ -221,6 +214,6 @@ node tools/clean-skills.ts    # 重新生成 skills.json(node 24 直跑 TS)
 - 47 条剧本型"进化"行无解包数据,维持排除(skill-data-lua2 里 25 条无名称的占位条目同样不入库);
 - 复核清单 `data/skill-review.json`(约 190 条)与 `data/skill-notes.json`
   (前置条件原文)供人工抽查;
-- 待办候选:URL 分享参数、本体↔进化二选一联动去重、多马对比模式、部署 GitHub Pages。
+- 当前计划见 [README 待完成](./README.md#待完成)。其他待办候选包括 URL 分享参数与本体、进化技能联动去重。
 - 测试断言依赖 data/skills.json 的具体条目(heir.test/evo.test 有锚点样例);重跑 clean-skills 后若
   这些测试红,先核数据是否真变,再改断言,并在 commit 里说明。

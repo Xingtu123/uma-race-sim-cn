@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { CompetitionEvent, CompetitionPreview } from '../src/CompetitionPreview';
 import { CompetitionLineup } from '../src/components/CompetitionLineup';
 import {
-  COMPETITIONS, SUPPORT_BY_ID, SUPPORT_CARDS, SUPPORT_TYPE_ORDER, competitionCharacterLink, deckGoldSkillIds, readCompetitionLineup,
+  COMPETITION_HREF, COMPETITIONS, SUPPORT_BY_ID, SUPPORT_CARDS, SUPPORT_TYPE_ORDER, competitionCharacterLink, deckGoldSkillIds, readCompetitionLineup,
   scenarioGoldSkillIds, supportConflict, supportWikiLink, writeCompetitionLineup,
 } from '../src/lib/competition';
 import { CHARACTERS, INHERITED_UNIQUES, findCharacter, searchInheritedUniques } from '../src/lib/characters';
@@ -25,9 +25,37 @@ afterEach(() => vi.unstubAllGlobals());
 
 const event = COMPETITIONS[0]!;
 
+test('大赛入口以横幅链接列出赛事，失效的详情链接返回选赛页', () => {
+  const html = renderToStaticMarkup(<CompetitionPreview />);
+  expect(html).toContain('选择大赛');
+  for (const item of COMPETITIONS) {
+    expect(html).toContain(`href="${COMPETITION_HREF}/${item.id}"`);
+    expect(html).toContain(item.name);
+    expect(html).toContain(item.banner?.image);
+  }
+  expect(html).not.toContain('技能试算');
+  expect(renderToStaticMarkup(<CompetitionPreview eventId="unknown" />)).toBe(html);
+});
+
+test('樱花赏试算使用阪神草地 1600 米和固定环境，并展示 U.A.F. 剧本金技能', () => {
+  const mile = COMPETITIONS.find(item => item.id === 'cn-hanshin-1600')!;
+  expect(findCourse(mile.courseId)).toMatchObject({ distance: 1600, venue: '阪神', surface: 'turf', rotation: 1 });
+  expect(mile).toMatchObject({ layout: '外圈', environment: { groundCondition: 0, weather: 1, season: 1 } });
+  expect(scenarioGoldSkillIds(mile, [])).toEqual({ rewards: ['200511', '210301', '201701'], withChoices: [] });
+  const html = renderToStaticMarkup(<CompetitionPreview eventId={mile.id} />);
+  expect(html).toContain('hanshin-mile-tw.png');
+  expect(html).toContain('繁中服同赛道往期公告');
+  expect(html).toContain('aria-label="试算环境" disabled=""');
+  expect(html).toContain('1067 米');
+  expect(html).toContain('1127 米');
+  expect(html).toContain('剧本金技能（U.A.F. 参考）');
+  expect(html).toContain('爆热的闪耀！');
+  expect(html).toContain('返回大赛选择');
+});
+
 test('阪神预览复用草地 1400 米赛道并显示四跑法入口', () => {
   expect(findCourse(event.courseId)).toMatchObject({ distance: 1400, venue: '阪神', surface: 'turf' });
-  const html = renderToStaticMarkup(<CompetitionPreview />);
+  const html = renderToStaticMarkup(<CompetitionPreview eventId={event.id} />);
   expect(html).toMatch(/<h1><img class="competition-banner"[^>]*hanshin-sprint-tw\.png[^>]*alt="[^"]*阪神草地 1400 米"\/><\/h1>/);
   expect(html).not.toContain('草地 · 短距离');
   expect(html).toContain('场地状态');
@@ -35,6 +63,8 @@ test('阪神预览复用草地 1400 米赛道并显示四跑法入口', () => {
   expect(html).toContain('933 米');
   expect(html).toContain('1044 米');
   expect(html).toContain('data-tall="true"');
+  expect(html).toMatch(/<nav[^>]+aria-label="大赛预览栏目"[^>]*>.*?赛道概览.*?阵容配卡.*?技能排行.*?<\/nav>/);
+  expect(html).toMatch(/aria-label="赛道图".*?aria-label="速度和剩余体力".*?中盘起点/);
   expect(html).toContain('aria-label="搜索技能"');
   expect(html).toMatch(/id="competition-course-heading"[^>]*>[^<]*<\/h2><fieldset[^>]*aria-label="试算环境" disabled=""/);
   expect(html).not.toContain('<h2>试算环境</h2>');
@@ -63,7 +93,7 @@ test('赛事试算复用选技、手动发动和收益明细，并把同一次�
   });
   expect(readCompetitionSkillTrial('another-event', course).skillIds).toEqual([]);
 
-  const html = renderToStaticMarkup(<CompetitionPreview />);
+  const html = renderToStaticMarkup(<CompetitionPreview eventId={event.id} />);
   expect(html).toContain('aria-label="已选技能"');
   expect(html).toContain('aria-label="删除 巅峰之梦"');
   expect(html).toContain('每技能马身收益');

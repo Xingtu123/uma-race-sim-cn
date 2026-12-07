@@ -96,7 +96,7 @@ describe('ablate 位置采样', () => {
     }
   });
 
-  test.each(['100201', '900201', '100101', '900101', '100511', '900511', '200492'])(
+  test.each(['100201', '900201', '100101', '900101', '100511', '900511'])(
     '临场技能 %s 按规则位置计算单值', id => {
       const course = courses.find(c => c.id === 'c10606')!;
       const skill = skills.find(s => s.id === id)!;
@@ -109,6 +109,18 @@ describe('ablate 位置采样', () => {
       expect(row.expectedBody).toBeUndefined();
     },
   );
+
+  test('回避失速优俊少女按实际末脚起点至终点取样', () => {
+    const course = courses.find(c => c.id === 'c10606')!;
+    const skill = skills.find(s => s.id === '200492')!;
+    const runner = makeRunner({ skills: [skill], stats: { speed: 2200, stamina: 1600, power: 1700, guts: 1200, wisdom: 1800 } });
+    const reference = simulate(course, runner);
+    expect(reference.spurtStartMeter).not.toBeNull();
+    expect(samplingSpans(skill, course, reference)).toEqual([[reference.spurtStartMeter, course.distance]]);
+    const row = ablate(course, runner).rows[0]!;
+    expect(row.positionSamples).toHaveLength(7);
+    expect(row.expectedBody).toBeLessThan(row.deltaBody);
+  });
 
   test('固定一个技能的位置时，其他技能继续采样并计算固定技能的联动平均', () => {
     const course = courses.find(c => c.id === 'c10606')!;

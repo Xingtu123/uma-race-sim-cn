@@ -1,3 +1,4 @@
+import { samplesActivationPosition } from '@uma-race-sim/analysis';
 import { BODY_LENGTH_METERS, activationRegions, dynamicSatisfied, inRegion, phaseAt, restrictionSatisfied, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, RunnerConfig, SimResult, SkillRestriction } from '@uma-race-sim/engine';
 import { SKILLS, type SkillEntry } from './sim';
@@ -75,7 +76,7 @@ export function assessCompetitionSkill(
 
     // Check every eligible approach frame for skills with uncertain first activation timing.
     // The reference trajectory is identical up to that first activation.
-    if (skill.randomPosition || skill.conditionalPosition) {
+    if (samplesActivationPosition(skill)) {
       for (let i = 0; i < baseline.x.length; i++) {
         const meter = baseline.x[i]!;
         if (meter >= course.distance) break;

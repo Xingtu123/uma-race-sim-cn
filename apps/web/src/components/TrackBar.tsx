@@ -161,7 +161,8 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const plotEl = wrap.parentElement?.parentElement?.querySelector<HTMLDivElement>('.chart-wrap .u-under') ?? null;
+    const plotEl = wrap.parentElement?.querySelector<HTMLDivElement>('.chart-wrap .u-under')
+      ?? wrap.parentElement?.parentElement?.querySelector<HTMLDivElement>('.chart-wrap .u-under') ?? null;
     if (plotEl === null) {
       setPlot(null);
       return;

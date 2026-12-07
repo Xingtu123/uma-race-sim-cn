@@ -262,7 +262,7 @@ export function CompetitionLineup({ competition, course, runners, active = true,
               {badges(skillGroups.support)}
               <h3>角色固有及金技能</h3>
               {badges(skillGroups.character)}
-              <h3>剧本金技能</h3>
+              <h3>{competition.scenario === 'uaf' ? '剧本金技能（U.A.F. 参考）' : '剧本金技能'}</h3>
               {badges(skillGroups.scenario)}
               {skillGroups.links.length > 0 && (
                 <>

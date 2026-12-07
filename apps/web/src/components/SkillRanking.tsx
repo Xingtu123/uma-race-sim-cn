@@ -127,9 +127,9 @@ export function SkillRanking({ course, runner, selected, hintLevels, conditional
     <section className="panel skill-ranking">
       <h2>技能马身收益排行</h2>
       <p className="note">
-        随机位置每段最多 {RANKING_POSITION_STEP_M} 米，按长度占比统计收益。
+        随机位置及临场时机不确定的技能，在可发动区间内按距离加权。单个区间分支每段最多 {RANKING_POSITION_STEP_M} 米。
         体力回复不计入马身收益。
-        {conditionalRates === undefined ? '临场技能显示一次发动的参考收益。'
+        {conditionalRates === undefined ? '临场技能的平均值以发动一次为前提。'
           : `临场技能按首次 ${conditionalRates.first}%、每次再发动 ${conditionalRates.repeat}% 估算。`}
       </p>
       {!enabled && <button type="button" onClick={() => setEnabled(true)}>计算排行</button>}
@@ -212,7 +212,7 @@ export function SkillRanking({ course, runner, selected, hintLevels, conditional
                       <td>{skill.rank}</td>
                       <td className="left">
                         <SkillBadge name={skill.name} skill={skill.variants[0]!} variants={skill.variants} />
-                        {skill.conditional && <span className="badge approx">{conditionalRates === undefined ? '临场参考' : '临场概率估算'}</span>}
+                        {skill.conditional && <span className="badge approx">{conditionalRates === undefined ? '假设临场条件成立' : '临场概率估算'}</span>}
                         {skill.sampleCount > 1 ? <span className="badge cn">区间加权</span>
                           : !skill.conditional && skill.approximate && <span className="badge approx">规则近似</span>}
                         {onAdd !== undefined && <button

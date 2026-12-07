@@ -1,11 +1,13 @@
-import { conditionalActivationDraws, samplePositions, samplingSpans, type ConditionalRates } from '@uma-race-sim/analysis';
+import {
+  conditionalActivationDraws, MIN_POSITION_SAMPLES, POSITION_STEP_M,
+  samplePositions, samplingSpans, weightedPositionSamples, type ConditionalRates,
+} from '@uma-race-sim/analysis';
 import { BODY_LENGTH_METERS, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, Region, RunnerConfig, SimOptions, SkillEffect } from '@uma-race-sim/engine';
 import { SKILLS, type SkillEntry } from './sim';
 
 const cnSkills = new Map<string, SkillEntry[]>();
-export const RANKING_POSITION_STEP_M = 5;
-const MIN_POSITION_SAMPLES = 31;
+export const RANKING_POSITION_STEP_M = POSITION_STEP_M;
 for (const skill of SKILLS) {
   const id = skill.id.replace(/-b\d+$/, '');
   const group = cnSkills.get(id) ?? [];
@@ -43,14 +45,9 @@ interface RankingSample {
 
 function* rankingSamples(ranges: readonly PositionRange[]): Generator<RankingSample> {
   if (ranges.length === 1) {
-    const { id, spans, length } = ranges[0]!;
-    const step = Math.min(RANKING_POSITION_STEP_M, length / MIN_POSITION_SAMPLES);
-    for (const [start, end] of spans) {
-      const count = Math.ceil((end - start) / step);
-      const width = (end - start) / count;
-      for (let i = 0; i < count; i++) {
-        yield { positions: new Map([[id, start + (i + 0.5) * width]]), weight: width };
-      }
+    const { id, spans } = ranges[0]!;
+    for (const { meter, weight } of weightedPositionSamples(spans)) {
+      yield { positions: new Map([[id, meter]]), weight };
     }
     return;
   }

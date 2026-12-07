@@ -116,12 +116,6 @@ export function App(): JSX.Element {
     setResetVersion(version => version + 1);
   };
 
-  const hpPct = useMemo(() => {
-    const arr = new Float64Array(result.hp.length);
-    for (let i = 0; i < result.hp.length; i++) arr[i] = (result.hp[i]! / result.maxHp) * 100;
-    return arr;
-  }, [result]);
-
   /** 适性 S↔A 马身差:同配置下分别以 S/A 模拟(距离适性影响终盘/末脚速度与加速度,场地适性影响加速度) */
   const aptCompare = useMemo(() => {
     const options = { manualPositions, recordTrajectory: false };
@@ -192,8 +186,8 @@ export function App(): JSX.Element {
         )}
         {report !== null && (
           <span className="item">
-            {runner.skills.some(skill => skill.conditionalPosition) && config.conditionalRates === undefined ? '全技能参考收益'
-              : report.totalExpectedBody === undefined ? '全技能总收益' : '全技能平均收益'} <b className={(report.totalExpectedBody ?? report.totalDeltaBody) >= 0 ? 'pos' : 'neg'}>
+            {report.totalExpectedBody !== undefined ? '全技能平均收益'
+              : runner.skills.some(skill => skill.conditionalPosition) ? '全技能参考收益' : '全技能总收益'} <b className={(report.totalExpectedBody ?? report.totalDeltaBody) >= 0 ? 'pos' : 'neg'}>
               {(report.totalExpectedBody ?? report.totalDeltaBody) >= 0 ? '+' : ''}
               {(report.totalExpectedBody ?? report.totalDeltaBody).toFixed(2)}
             </b> 马身(约)
@@ -242,7 +236,7 @@ export function App(): JSX.Element {
           </section>
 
           <section className="panel">
-            <Chart x={result.x} t={result.t} v={result.v} hpPct={hpPct} hoverMeter={hoverMeter} onHover={setHoverMeter} onPlotArea={setPlotArea} />
+            <Chart distance={course.distance} result={result} hoverMeter={hoverMeter} onHover={setHoverMeter} onPlotArea={setPlotArea} />
           </section>
 
           <section className="panel skill-gain-panel">
