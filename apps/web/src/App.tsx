@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BODY_LENGTH_METERS, simulate, skillApplicable } from '@uma-race-sim/engine';
+import { useEffect, useMemo, useState } from 'react';
+import { BODY_LENGTH_METERS, simulate } from '@uma-race-sim/engine';
 import type { SimResult } from '@uma-race-sim/engine';
-import { ablate } from '@uma-race-sim/analysis';
 import { AblationTable } from './components/AblationTable';
 import { Chart } from './components/Chart';
 import { ConfigPanel } from './components/ConfigPanel';
 import { SkillRanking } from './components/SkillRanking';
 import { TrackBar } from './components/TrackBar';
-import { MAX_SELECTED_SKILLS, buildRunner, findCourse, fmtSec, skillsForIds, type UiConfig } from './lib/sim';
+import { MAX_SELECTED_SKILLS, buildRunner, findCourse, fmtSec, type UiConfig } from './lib/sim';
+import { useSkillTrial } from './lib/useSkillTrial';
 import { defaultSavedConfig, readSavedConfig, writeSavedConfig } from './lib/savedConfig';
 import type { HintLevel } from './lib/skillPoints';
 import { availableTactic, baseSkillId, findCharacter, skillBranches } from './lib/characters';
@@ -36,24 +36,8 @@ export function App(): JSX.Element {
     [stats, tactic, runawayCompetition, runawayAptitude, distanceAptitude, surfaceAptitude,
       motivation, groundCondition, weather, season, courseFix, healPlan],
   );
-  const runner = useMemo(
-    () => ({ ...rankingRunner, skills: [...skillsForIds(skillIds), ...rankingRunner.skills] }),
-    [rankingRunner, skillIds],
-  );
-  const skillOrder = useMemo(() => runner.skills.map(skill => skill.id), [runner]);
-  const manualPositions = useMemo(() => {
-    const active = new Map<string, number>();
-    for (const skill of runner.skills) {
-      const meter = chosenPositions.get(skill.id);
-      if (meter !== undefined && skillApplicable(skill, course, runner)) active.set(skill.id, meter);
-    }
-    return active;
-  }, [chosenPositions, course, runner]);
-  const result = useMemo(() => simulate(course, runner, { manualPositions }), [course, runner, manualPositions]);
-  const report = useMemo(
-    () => (config.skillIds.length > 0 ? ablate(course, runner, manualPositions, config.conditionalRates) : null),
-    [course, runner, config.skillIds.length, manualPositions, config.conditionalRates],
-  );
+  const { runner, skillOrder, manualPositions, result, report, describePoint } =
+    useSkillTrial(course, rankingRunner, skillIds, chosenPositions, config.conditionalRates);
 
   const changeConfig = (next: UiConfig): void => {
     setSavedConfig(previous => ({
@@ -131,25 +115,6 @@ export function App(): JSX.Element {
     setHoverMeter(null);
     setResetVersion(version => version + 1);
   };
-
-  /** 赛道条 tooltip 的数据快照:悬停距离 → 最近帧的速度/体力(result.x 单调,二分) */
-  const describePoint = useCallback(
-    (m: number): string => {
-      const xs = result.x;
-      let lo = 0;
-      let hi = xs.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if ((xs[mid] ?? 0) < m) lo = mid + 1;
-        else hi = mid;
-      }
-      const i = Math.min(lo, xs.length - 1);
-      const v = result.v[i] ?? 0;
-      const hp = result.hp[i] ?? 0;
-      return `速度 ${v.toFixed(2)} m/s · 体力 ${((hp / result.maxHp) * 100).toFixed(1)}%`;
-    },
-    [result],
-  );
 
   const hpPct = useMemo(() => {
     const arr = new Float64Array(result.hp.length);

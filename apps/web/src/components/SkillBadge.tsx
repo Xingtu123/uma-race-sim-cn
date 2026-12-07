@@ -34,10 +34,10 @@ interface Props {
   name?: string;
   variants?: readonly SkillEntry[];
   onActivate?: () => void;
-  iconOnly?: boolean;
+  assessment?: { tone: string; label: string };
 }
 
-export function SkillBadge({ skill, name = skill.name, variants = [skill], onActivate, iconOnly = false }: Props): JSX.Element {
+export function SkillBadge({ skill, name = skill.name, variants = [skill], onActivate, assessment }: Props): JSX.Element {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLSpanElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -74,7 +74,9 @@ export function SkillBadge({ skill, name = skill.name, variants = [skill], onAct
     <>
       <span
         ref={trigger}
-        className={`skill-badge skill-badge--${rarity}${iconOnly ? ' skill-badge--icon-only' : ''}`}
+        className={`skill-badge skill-badge--${rarity}`}
+        data-skill-assessment={assessment?.tone}
+        aria-label={assessment === undefined ? undefined : `${name}，${assessment.label}`}
         tabIndex={0}
         role={onActivate ? 'button' : undefined}
         aria-describedby={open ? tooltipId : undefined}
@@ -97,11 +99,12 @@ export function SkillBadge({ skill, name = skill.name, variants = [skill], onAct
         {icon ? <img className="skill-badge-icon" src={icon} alt="" /> : (
           <span className={`skill-badge-icon skill-effect-icon skill-effect-icon--${effect?.type ?? 'other'}`} role="img" aria-label={category}>{glyph}</span>
         )}
-        {iconOnly ? <span className="skill-badge-hidden-name">{name}</span> : <span className="name">{name}</span>}
+        <span className="name">{name}</span>
       </span>
       {open && createPortal(
         <div ref={popup} id={tooltipId} className="skill-tooltip" role="tooltip">
           <strong>{name}</strong>
+          {assessment !== undefined && <div className="skill-tooltip-meta">{assessment.label}</div>}
           <div className="skill-tooltip-meta">{RARITY_LABEL[rarity]} · {category}</div>
           {detail?.description && <p>{detail.traditional && <b>繁中资料描述 </b>}{detail.description}</p>}
           {detail?.condition && <p><b>{detail.server === 'cn' ? '简中服触发条件' : '资料触发条件'}</b> {detail.condition}</p>}

@@ -1,28 +1,15 @@
 .competition-preview { max-width: 1440px; }
-.competition-header {
-  background: #17372c;
-  color: #fcfff8;
-  border-radius: 16px;
-  overflow: hidden;
-}
-.competition-banner {
+.competition-header { width: min(100%, 936px); margin-inline: auto; }
+.competition-header h1 { margin: 0; font-size: clamp(20px, 3vw, 30px); line-height: 1.2; }
+.competition-banner { display: block; width: 100%; height: auto; border-radius: 8px; }
+.competition-banner-source {
   display: block;
-  width: min(calc(100% - 32px), 936px);
-  height: auto;
-  margin: 16px auto 0;
-  border-radius: 8px;
+  width: fit-content;
+  margin: 4px 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+  text-underline-offset: 3px;
 }
-.competition-header-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 8px 20px;
-  padding: clamp(12px, 2.5vw, 22px);
-}
-.competition-header h1 { margin: 0 0 6px; font-size: clamp(20px, 3vw, 30px); line-height: 1.2; }
-.competition-header p { margin: 0; color: #deede3; }
-.competition-banner-source { color: #d1ebbc; font-size: 12px; text-underline-offset: 3px; }
 .competition-nav, .competition-controls {
   display: flex;
   flex-wrap: wrap;
@@ -42,9 +29,17 @@
 .competition-preview button:hover:not(:disabled) { border-color: #52866d; }
 .competition-preview button[aria-pressed='true'] { background: #e5f0e6; border-color: #67977c; color: #17372c; }
 .competition-preview button:disabled { cursor: default; opacity: .55; }
-.competition-reference, .competition-course, .competition-environment, .competition-entrant { margin-bottom: 12px; }
+.competition-reference, .competition-course, .competition-skill-trial, .competition-entrant { margin-bottom: 12px; }
+.competition-course-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.competition-course-info { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.competition-course .competition-course-info h2 { margin: 0; }
+.competition-environment { border: 0; margin: 0; padding: 0; min-width: 0; }
+.competition-environment[disabled] { color: #656d78; }
+.competition-environment select:disabled { background: #eef0f2; color: inherit; cursor: default; }
+.competition-environment-source { margin: 8px 0 0; }
+.competition-skill-trial .ablation-scroll { max-height: min(30rem, var(--ablation-table-height, 30rem)); }
 .competition-course { overflow: hidden; }
-.competition-course h2, .competition-environment h2, .competition-reference h2 {
+.competition-course h2, .competition-skill-trial h2, .competition-reference h2 {
   font-size: 16px;
   color: #17372c;
   letter-spacing: normal;
@@ -74,7 +69,7 @@
 .competition-type-filters .competition-type-badge { width: 24px; height: 24px; object-fit: contain; }
 .competition-entrant {
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr) minmax(120px, 180px);
+  grid-template-columns: 124px minmax(0, 636px) minmax(0, 1fr);
   align-items: start;
   column-gap: 20px;
   row-gap: 12px;
@@ -82,9 +77,40 @@
 .competition-entrant-profile { min-width: 0; }
 .competition-entrant-profile .competition-controls { margin-top: 8px; }
 .competition-entrant:has(.character-picker) .competition-entrant-profile,
-.competition-entrant:has(.character-picker) .competition-deck,
+.competition-entrant:has(.character-picker) .competition-deck-column,
 .competition-entrant:has(.character-picker) .competition-gold-skills,
 .competition-support-picker { grid-column: 1 / -1; }
+.competition-lineup .character-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.competition-lineup .character-groups > .character-group {
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.competition-lineup .character-grid { display: flex; flex-wrap: wrap; }
+.competition-preview .character-card {
+  width: 78px;
+  max-width: 100%;
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+@media (min-width: 681px) {
+  .competition-entrant-profile > section:has(> .character-picker) {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .competition-entrant-profile .character-picker { margin-top: 0; }
+}
 .competition-portrait {
   position: relative;
   width: 100px;
@@ -100,6 +126,34 @@
 .competition-lineup > h2 { margin-bottom: 4px; font-size: 19px; }
 .competition-wiki-link { color: #205943; text-decoration: none; }
 .competition-wiki-link:hover { outline: 2px solid #67977c; outline-offset: 2px; border-radius: 6px; }
+.competition-deck-column { min-width: 0; }
+.competition-inheritance { margin-top: 12px; }
+.competition-deck-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.competition-inheritance-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.competition-inheritance-heading h3 { margin: 0; font-size: 13px; }
+.competition-deck-actions button.skill-action, .competition-inheritance-heading button.skill-action { padding: 3px 7px; font-size: 12px; }
+.competition-inheritance fieldset { padding: 0; margin: 8px 0 0; border: 0; min-width: 0; }
+.competition-inheritance legend { margin-bottom: 5px; padding: 0; color: var(--muted); font-size: 12px; }
+.competition-inheritance-slots { display: flex; flex-wrap: wrap; gap: 5px; }
+.competition-inheritance-slot { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+.competition-inheritance .skill-badge .name { white-space: normal; overflow-wrap: anywhere; }
+.competition-preview .competition-inheritance-slot button.skill-action { padding: 2px 6px; font-size: 12px; }
+.competition-inheritance-picker { margin-top: 10px; }
+.competition-inheritance-search { display: flex; align-items: center; gap: 6px; }
+.competition-inheritance-search input { min-width: 0; }
+.competition-inheritance-search button { flex: none; }
+.competition-inheritance-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 5px;
+  max-height: 18rem;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 3px;
+}
+.competition-inheritance-option { min-width: 0; padding: 5px; }
+.competition-inheritance-option .meta { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+
 .competition-deck {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 96px));
@@ -146,6 +200,7 @@
 .competition-deck-slot > .competition-card-edit { top: auto; bottom: 4px; }
 .competition-card-remove { left: 3px; }
 .competition-support-picker { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); }
+.competition-support-close { margin-inline-start: auto; }
 .competition-card-browser { max-height: min(65vh, 650px); overflow: auto; padding: 4px; }
 .competition-card-grid {
   display: grid;
@@ -207,19 +262,15 @@
   border-left: 1px solid var(--border);
   padding-left: 12px;
 }
-.competition-gold-skills h3 { margin: 0 0 7px; font-size: 13px; color: #6e4b17; }
-.competition-gold-icons { display: flex; gap: 5px; flex-wrap: wrap; }
-.competition-gold-icons .skill-badge--icon-only { padding: 3px; }
-.skill-badge-hidden-name {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+.competition-gold-skills h3 { margin: 0 0 5px; font-size: 13px; color: #6e4b17; }
+.competition-gold-skills h3:not(:first-child) { margin-top: 10px; }
+.competition-gold-skills [data-skill-assessment='blocked'] { filter: grayscale(1); opacity: .65; }
+.competition-gold-skills [data-skill-assessment='ineffective'] { opacity: .58; }
+.competition-preview .competition-card-option:disabled { cursor: not-allowed; }
+.competition-gold-badges { display: flex; gap: 5px; flex-wrap: wrap; }
+.competition-gold-badges .skill-badge .name { white-space: normal; overflow-wrap: anywhere; }
 
-@media (max-width: 940px) {
+@media (max-width: 1040px) {
   .competition-entrant { grid-template-columns: 124px minmax(0, 1fr); }
   .competition-gold-skills { grid-column: 2; border-left: 0; padding-left: 0; }
 }

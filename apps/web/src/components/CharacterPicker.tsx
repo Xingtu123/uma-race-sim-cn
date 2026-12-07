@@ -1,23 +1,9 @@
 import { useState } from 'react';
-import { CHARACTERS, findCharacter, type CharacterCard } from '../lib/characters';
+import { CHARACTERS, characterSearchNames, findCharacter, matchesCharacterSearch, type CharacterCard } from '../lib/characters';
 
 const avatars = import.meta.glob('../assets/character-avatars/*.png', {
   eager: true, query: '?inline', import: 'default',
 }) as Record<string, string>;
-
-function normalize(value: string): string {
-  return value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-}
-
-function fuzzyMatch(text: string, query: string): boolean {
-  const letters = [...query];
-  let index = 0;
-  for (const char of text) {
-    if (char === letters[index]) index++;
-    if (index === letters.length) return true;
-  }
-  return letters.length === 0;
-}
 
 export function CharacterPicker({ selectedId, onSelect, portrait }: {
   selectedId: string | undefined;
@@ -28,9 +14,7 @@ export function CharacterPicker({ selectedId, onSelect, portrait }: {
   const [query, setQuery] = useState('');
   const [capacityError, setCapacityError] = useState(false);
   const selected = findCharacter(selectedId);
-  const terms = query.trim().split(/\s+/).map(normalize).filter(Boolean);
-  const matches = CHARACTERS.filter(card => terms.every(term =>
-    [card.name, ...card.aliases, card.id].some(name => fuzzyMatch(normalize(name), term))));
+  const matches = CHARACTERS.filter(card => matchesCharacterSearch(query, characterSearchNames(card)));
   const groups = new Map<string, CharacterCard[]>();
   for (const card of matches) {
     const cards = groups.get(card.characterKey) ?? [];

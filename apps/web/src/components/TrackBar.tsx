@@ -4,6 +4,7 @@ import { activationRegions, courseCornerNumber, realStraights } from '@uma-race-
 
 interface Props {
   course: Course;
+  tall?: boolean;
   activations: readonly Activation[];
   spurtStartMeter: number | null;
   spurtStartSec: number | null;
@@ -38,24 +39,26 @@ function drawTrackSegment(
   right: number,
   kind: keyof typeof TRACK_BACKGROUNDS,
   final: boolean,
+  trackExtension: number,
 ): void {
   const end = Math.max(left + 2, right);
+  const lineY = TRACK_LINE_Y + trackExtension * 0.75;
   ctx.fillStyle = TRACK_BACKGROUNDS[kind];
-  ctx.fillRect(left, TRACK_TOP, end - left, TRACK_HEIGHT);
+  ctx.fillRect(left, TRACK_TOP, end - left, TRACK_HEIGHT + trackExtension);
   ctx.strokeStyle = final ? FINAL_TRACK_LINE_COLOR : TRACK_LINE_COLOR;
   ctx.lineWidth = final ? 3 : 2;
   ctx.beginPath();
-  ctx.moveTo(left, TRACK_LINE_Y);
+  ctx.moveTo(left, lineY);
   if (kind === 'corner') {
-    const rise = Math.min(30, (end - left) * 0.8);
-    ctx.quadraticCurveTo((left + end) / 2, TRACK_LINE_Y - rise, end, TRACK_LINE_Y);
+    const rise = Math.min(30 + trackExtension * 1.4, (end - left) * 0.8);
+    ctx.quadraticCurveTo((left + end) / 2, lineY - rise, end, lineY);
   } else {
-    ctx.lineTo(end, TRACK_LINE_Y);
+    ctx.lineTo(end, lineY);
   }
   ctx.stroke();
 }
 
-function layoutSkillMarkers(activations: readonly Activation[], skillOrder: readonly string[], distance: number, width: number) {
+function layoutSkillMarkers(activations: readonly Activation[], skillOrder: readonly string[], distance: number, width: number, trackHeight: number) {
   const measure = document.createElement('canvas').getContext('2d');
   if (measure) measure.font = LABEL_FONT;
   const rows: Array<Array<{ left: number; right: number }>> = [];
@@ -72,9 +75,9 @@ function layoutSkillMarkers(activations: readonly Activation[], skillOrder: read
     let row = rows.findIndex(items => items.every(item => right + 5 <= item.left || item.right + 5 <= left));
     if (row < 0) row = rows.push([]) - 1;
     rows[row]!.push({ left, right });
-    return { activation, label, x, left, width: labelWidth, top: H + row * LABEL_HEIGHT };
+    return { activation, label, x, left, width: labelWidth, top: trackHeight + row * LABEL_HEIGHT };
   });
-  return { markers, height: H + rows.length * LABEL_HEIGHT };
+  return { markers, height: trackHeight + rows.length * LABEL_HEIGHT };
 }
 
 function layoutDistanceTicks(course: Course, width: number) {
@@ -122,7 +125,7 @@ function layoutDistanceTicks(course: Course, width: number) {
 /** 赛道条:弯道/坡度/阶段分界/技能发动点/体力归零点。
  *  画布用 margin/width 精确锚定到曲线图绘图区(.u-under)的实时 DOM 几何——
  *  浏览器缩放/窗口变化下两图逐像素对齐;悬停经 App 中转实现两图联动。 */
-export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, exhaustedAtMeter, skillOrder, hoverMeter, onHover, align, describePoint }: Props): JSX.Element {
+export function TrackBar({ course, tall = false, activations, spurtStartMeter, spurtStartSec, exhaustedAtMeter, skillOrder, hoverMeter, onHover, align, describePoint }: Props): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -137,9 +140,10 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
   const [plot, setPlot] = useState<{ left: number; width: number } | null>(null);
   const trackW = Math.max(1, plot?.width ?? width - 28);
   const padL = plot?.left ?? 14;
+  const trackExtension = tall ? 28 : 0;
   const { markers, height } = useMemo(
-    () => layoutSkillMarkers(activations, skillOrder, course.distance, trackW),
-    [activations, skillOrder, course.distance, trackW],
+    () => layoutSkillMarkers(activations, skillOrder, course.distance, trackW, H + trackExtension),
+    [activations, skillOrder, course.distance, trackW, trackExtension],
   );
   const scale = useMemo(() => layoutDistanceTicks(course, trackW), [course, trackW]);
 
@@ -205,8 +209,8 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
     ctx.strokeStyle = '#3a465e';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(px(0), TRACK_LINE_Y);
-    ctx.lineTo(px(D), TRACK_LINE_Y);
+    ctx.moveTo(px(0), TRACK_LINE_Y + trackExtension * 0.75);
+    ctx.lineTo(px(D), TRACK_LINE_Y + trackExtension * 0.75);
     ctx.stroke();
 
     const straights = realStraights(course);
@@ -216,7 +220,7 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
     // 真实直线段(解包 straights;既非直线也非弯道的过渡区保持裸轨道)
     for (const s of straights) {
       if (s[0] === finalStraight?.[0] && s[1] === finalStraight[1]) continue;
-      drawTrackSegment(ctx, px(s[0]), px(s[1]), 'straight', false);
+      drawTrackSegment(ctx, px(s[0]), px(s[1]), 'straight', false, trackExtension);
     }
 
     // 过渡区(既非直线也非弯道,如 有馬記念 起跑后 100m):琥珀色斜纹,与直线明显区分
@@ -252,27 +256,27 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
         const pattern = ctx.createPattern(pat, 'repeat');
         if (pattern !== null) {
           ctx.fillStyle = pattern;
-          for (const [s, e] of orphans) ctx.fillRect(px(s), TRACK_TOP, Math.max(px(e) - px(s), 2), TRACK_HEIGHT);
+          for (const [s, e] of orphans) ctx.fillRect(px(s), TRACK_TOP, Math.max(px(e) - px(s), 2), TRACK_HEIGHT + trackExtension);
         }
       }
     }
 
     if (finalStraight !== undefined) {
       const [start, end] = finalStraight;
-      drawTrackSegment(ctx, px(start), px(end), 'straight', true);
+      drawTrackSegment(ctx, px(start), px(end), 'straight', true, trackExtension);
     }
 
     // 坡道带(上坡红/下坡蓝)
     for (const s of course.slopes) {
       ctx.fillStyle = s.gradient > 0 ? '#d6454522' : '#3d8bfd22';
-      ctx.fillRect(px(s.start), 63, px(s.end) - px(s.start), 10);
+      ctx.fillRect(px(s.start), 63 + trackExtension, px(s.end) - px(s.start), 10);
       ctx.fillStyle = s.gradient > 0 ? '#d6454599' : '#3d8bfd99';
-      ctx.fillText(`${s.gradient > 0 ? '上' : '下'}${Math.abs(s.gradient)}%`, px(s.start) + 2, 81);
+      ctx.fillText(`${s.gradient > 0 ? '上' : '下'}${Math.abs(s.gradient)}%`, px(s.start) + 2, 81 + trackExtension);
     }
 
     // 弯道
     for (const [index, c] of course.corners.entries()) {
-      drawTrackSegment(ctx, px(c.start), px(c.end), 'corner', c === finalCorner);
+      drawTrackSegment(ctx, px(c.start), px(c.end), 'corner', c === finalCorner, trackExtension);
       ctx.fillStyle = '#8794ab';
       ctx.fillText(`${courseCornerNumber(index, course.corners.length)}`, (px(c.start) + px(c.end)) / 2 - 3, 34);
     }
@@ -291,7 +295,7 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
       if (s > 0) {
         ctx.beginPath();
         ctx.moveTo(px(s), 8);
-        ctx.lineTo(px(s), 87);
+        ctx.lineTo(px(s), 87 + trackExtension);
         ctx.stroke();
       }
       ctx.fillStyle = '#8794ab';
@@ -307,7 +311,7 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
       ctx.setLineDash([6, 3]);
       ctx.beginPath();
       ctx.moveTo(x, 24);
-      ctx.lineTo(x, 89);
+      ctx.lineTo(x, 89 + trackExtension);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = SPURT_START_COLOR;
@@ -324,11 +328,11 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(px(exhaustedAtMeter), 16);
-      ctx.lineTo(px(exhaustedAtMeter), 89);
+      ctx.lineTo(px(exhaustedAtMeter), 89 + trackExtension);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = '#dc2626';
-      ctx.fillText('体力归零', px(exhaustedAtMeter) - 18, 97);
+      ctx.fillText('体力归零', px(exhaustedAtMeter) - 18, 97 + trackExtension);
     }
 
     // 虚线锚定实际发动米数，重叠的名称分行摆放。
@@ -351,7 +355,7 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
       ctx.moveTo(x, 8);
-      ctx.lineTo(x, 89);
+      ctx.lineTo(x, 89 + trackExtension);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -406,7 +410,7 @@ export function TrackBar({ course, activations, spurtStartMeter, spurtStartSec, 
       canvas.removeEventListener('mousemove', onMove);
       canvas.removeEventListener('mouseleave', onLeave);
     };
-  }, [width, trackW, padL, height, markers, course, activations, spurtStartMeter, exhaustedAtMeter, hoverMeter]);
+  }, [width, trackW, padL, height, trackExtension, markers, course, activations, spurtStartMeter, exhaustedAtMeter, hoverMeter]);
 
   // 两图联动:曲线图悬停 → 赛道条同样显示该距离的提示(本图鼠标悬停已在 onMove 内处理)
   useEffect(() => {

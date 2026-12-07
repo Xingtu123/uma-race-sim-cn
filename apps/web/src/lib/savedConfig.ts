@@ -1,4 +1,4 @@
-import { inRegion, manualActivationRegions } from '@uma-race-sim/engine';
+import { inRegion, manualActivationRegions, type Course } from '@uma-race-sim/engine';
 import { availableTactic, baseSkillId, findCharacter } from './characters';
 import { isHintLevel, SKILL_POINTS, type HintLevel, type HintLevels } from './skillPoints';
 import {
@@ -25,6 +25,48 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+interface SavedSkillTrial {
+  skillIds: readonly string[];
+  chosenPositions: ReadonlyMap<string, number>;
+}
+
+function parseSkillTrial(ids: unknown, positions: unknown, course: Course): SavedSkillTrial {
+  const skillIds = Array.isArray(ids)
+    ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && skillById.has(id)))]
+    : DEFAULT_CONFIG.skillIds;
+  const chosenPositions = new Map<string, number>();
+  const meters = record(positions);
+  for (const id of skillIds) {
+    const meter = meters[id];
+    const skill = skillById.get(id)!;
+    if (typeof meter === 'number' && meter < course.distance &&
+        manualActivationRegions(skill.condition, course).some(region => inRegion(region, meter))) {
+      chosenPositions.set(id, meter);
+    }
+  }
+  return { skillIds, chosenPositions };
+}
+
+export function readCompetitionSkillTrial(eventId: string, course: Course): SavedSkillTrial {
+  try {
+    const data = record(JSON.parse(localStorage.getItem(`uma-race-sim:competition-skills:v1:${eventId}`) ?? 'null'));
+    return parseSkillTrial(data.skillIds, data.chosenPositions, course);
+  } catch {
+    return { skillIds: [], chosenPositions: new Map() };
+  }
+}
+
+export function writeCompetitionSkillTrial(eventId: string, trial: SavedSkillTrial): void {
+  try {
+    localStorage.setItem(`uma-race-sim:competition-skills:v1:${eventId}`, JSON.stringify({
+      skillIds: trial.skillIds,
+      chosenPositions: Object.fromEntries(trial.chosenPositions),
+    }));
+  } catch {
+    // Local storage may be disabled.
+  }
+}
+
 function choice<T extends string | number>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.find(option => option === value) ?? fallback;
 }
@@ -41,25 +83,13 @@ export function readSavedConfig(): SavedConfig {
     }
     const course = COURSES.find(option => option.id === data.courseId)
       ?? COURSES.find(option => option.id === DEFAULT_CONFIG.courseId)!;
-    const skillIds = Array.isArray(data.skillIds)
-      ? [...new Set(data.skillIds.filter((id): id is string => typeof id === 'string' && skillById.has(id)))]
-      : DEFAULT_CONFIG.skillIds;
+    const { skillIds, chosenPositions } = parseSkillTrial(data.skillIds, saved.chosenPositions, course);
     const healPlan: HealPlanItem[] = [];
     for (const value of Array.isArray(data.healPlan) ? data.healPlan : []) {
       const { tierKey, count, atPct } = record(value);
       if (typeof tierKey !== 'string' || ![...HEAL_TIERS, ...DEBUFF_TIERS].some(tier => tier.key === tierKey)) continue;
       if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0 || count > 9) continue;
       if (atPct === 10 || atPct === 25 || atPct === 40) healPlan.push({ tierKey, count, atPct });
-    }
-    const chosenPositions = new Map<string, number>();
-    const meters = record(saved.chosenPositions);
-    for (const id of skillIds) {
-      const meter = meters[id];
-      const skill = skillById.get(id)!;
-      if (typeof meter === 'number' && meter < course.distance &&
-          manualActivationRegions(skill.condition, course).some(region => inRegion(region, meter))) {
-        chosenPositions.set(id, meter);
-      }
     }
     const character = findCharacter(typeof data.characterId === 'string' ? data.characterId : undefined);
     const tactic = choice(data.tactic, ['oonige', 'nige', 'senko', 'sashi', 'oikomi'], DEFAULT_CONFIG.tactic);

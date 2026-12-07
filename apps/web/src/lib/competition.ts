@@ -2,7 +2,7 @@ import type { GroundCondition, Season, Tactic, Weather } from '@uma-race-sim/eng
 import supportData from '../../../../data/support-roster.json';
 import wikiLinks from '../../../../data/competition-wiki-links.json';
 import hanshinSprintBanner from '../assets/hanshin-sprint-tw.png';
-import { findCharacter, type CharacterCard } from './characters';
+import { findCharacter, findInheritedUnique, type CharacterCard } from './characters';
 
 export const COMPETITION_TACTICS = ['nige', 'senko', 'sashi', 'oikomi'] as const;
 export type CompetitionTactic = (typeof COMPETITION_TACTICS)[number];
@@ -17,8 +17,10 @@ export interface Competition {
   id: string;
   name: string;
   courseId: string;
+  format: 'championsMeeting' | 'loh';
   layout: string;
   entrants: number;
+  scenario?: 'larc';
   environment: CompetitionEnvironment;
   environmentSource: string;
   banner?: { image: string; alt: string; sourceUrl: string; sourceLabel: string };
@@ -28,8 +30,10 @@ export const COMPETITIONS: readonly Competition[] = [{
   id: 'cn-hanshin-1400',
   name: '阪神草地 1400 米',
   courseId: 'c10902',
+  format: 'championsMeeting',
   layout: '内圈',
   entrants: 3,
+  scenario: 'larc',
   environment: { groundCondition: 1, weather: 2, season: 4 },
   environmentSource: 'https://wiki.biligame.com/umamusume/レースイベント「チャンピオンズミーティング_SPRINT」開催！',
   banner: {
@@ -48,6 +52,7 @@ export const SUPPORT_TYPE_ORDER = Object.keys(SUPPORT_TYPES) as SupportType[];
 
 export interface SupportCard {
   id: string;
+  ownerId: string;
   name: string;
   rarity: string;
   type: SupportType;
@@ -61,6 +66,8 @@ export const SUPPORT_CARDS = (supportData as SupportCard[]).slice().sort((a, b) 
   || Number(b.id) - Number(a.id));
 export const SUPPORT_BY_ID = new Map(SUPPORT_CARDS.map(card => [card.id, card]));
 export const DECK_SIZE = 6;
+export const MAIN_INHERITANCE_COUNT = 2;
+export const INHERITANCE_SLOT_COUNT = 6;
 
 export function deckGoldSkillIds(supportIds: readonly (string | null)[]): string[] {
   return [...new Set(supportIds.flatMap(id => id === null ? [] : SUPPORT_BY_ID.get(id)?.goldSkillIds ?? []))];
@@ -70,6 +77,72 @@ export interface CompetitionEntrant {
   characterId?: string;
   tactic: CompetitionTactic;
   supportIds: (string | null)[];
+  inheritanceIds: (string | null)[];
+}
+
+// 卡面编号的前四位与协助卡资料的角色编号使用同一套 ID。
+function supportOwnerConflict(ownerId: string, characterId: string | undefined): boolean {
+  return ownerId === characterId?.slice(0, 4);
+}
+
+export function supportConflict(card: SupportCard, entrant: CompetitionEntrant, slot: number):
+  'character' | 'deck' | undefined {
+  if (supportOwnerConflict(card.ownerId, entrant.characterId)) return 'character';
+  if (entrant.supportIds.some((id, i) => i !== slot && id !== null && SUPPORT_BY_ID.get(id)?.ownerId === card.ownerId)) {
+    return 'deck';
+  }
+  return undefined;
+}
+
+export function validSupportDeck(ids: readonly unknown[], characterId?: string): (string | null)[] {
+  const owners = new Set<string>();
+  return Array.from({ length: DECK_SIZE }, (_, i) => {
+    const id = ids[i];
+    const card = typeof id === 'string' ? SUPPORT_BY_ID.get(id) : undefined;
+    if (card === undefined || supportOwnerConflict(card.ownerId, characterId) || owners.has(card.ownerId)) return null;
+    owners.add(card.ownerId);
+    return card.id;
+  });
+}
+
+export function validInheritanceSlots(ids: readonly unknown[]): (string | null)[] {
+  const used = new Set<string>();
+  return Array.from({ length: INHERITANCE_SLOT_COUNT }, (_, slot) => {
+    const id = ids[slot];
+    if (typeof id !== 'string' || used.has(id) || findInheritedUnique(id) === undefined) return null;
+    used.add(id);
+    return id;
+  });
+}
+
+const LARC_WITH_SKILLS = new Map([
+  ['1007', '201701'], ['1014', '200461'], ['1025', '200751'],
+  ['1049', '202031'], ['1067', '200451'], ['1070', '201103'],
+  ['1107', '201141'], ['1115', '201211'], ['9043', '202734'],
+]);
+
+// With 的固定首选取决于育成角色，和其支援卡对应的选项不同。
+const LARC_TRAINEE_WITH = new Map([
+  ['1007', '1049'], ['1014', '1070'], ['1025', '1014'],
+  ['1049', '1107'], ['1067', '1007'], ['1070', '9043'], ['1107', '1025'],
+]);
+
+export function scenarioGoldSkillIds(competition: Competition, supportIds: readonly (string | null)[], characterId?: string): {
+  rewards: string[];
+  withChoices: string[];
+} {
+  if (competition.scenario !== 'larc') return { rewards: [], withChoices: [] };
+  const traineeChoice = LARC_TRAINEE_WITH.get(characterId?.slice(0, 4) ?? '');
+  const traineeSkill = traineeChoice === undefined ? undefined : LARC_WITH_SKILLS.get(traineeChoice);
+  const withChoices = supportIds.flatMap(id => {
+    const card = id === null ? undefined : SUPPORT_BY_ID.get(id);
+    const skill = card === undefined ? undefined : LARC_WITH_SKILLS.get(card.ownerId);
+    return skill === undefined ? [] : [skill];
+  });
+  const choices = traineeSkill === undefined
+    ? [...new Set(withChoices)]
+    : [...new Set([traineeSkill, ...withChoices])].slice(0, 5);
+  return { rewards: ['201662', '210291'], withChoices: choices };
 }
 
 const characterLinks: Readonly<Record<string, string | undefined>> = wikiLinks.characters;
@@ -101,14 +174,12 @@ export function readCompetitionLineup(competition: Competition): CompetitionEntr
   return Array.from({ length: competition.entrants }, (_, index) => {
     const value: unknown = Array.isArray(saved) ? saved[index] : undefined;
     const row = value !== null && typeof value === 'object' ? value as Partial<CompetitionEntrant> : {};
-    const ids = Array.isArray(row.supportIds) ? row.supportIds : [];
+    const characterId = typeof row.characterId === 'string' ? findCharacter(row.characterId)?.id : undefined;
     return {
-      characterId: typeof row.characterId === 'string' ? findCharacter(row.characterId)?.id : undefined,
+      characterId,
       tactic: isTactic(row.tactic) ? row.tactic : 'senko',
-      supportIds: Array.from({ length: DECK_SIZE }, (_, i) => {
-        const id = ids[i];
-        return typeof id === 'string' && SUPPORT_BY_ID.has(id) && ids.indexOf(id) === i ? id : null;
-      }),
+      supportIds: validSupportDeck(Array.isArray(row.supportIds) ? row.supportIds : [], characterId),
+      inheritanceIds: validInheritanceSlots(Array.isArray(row.inheritanceIds) ? row.inheritanceIds : []),
     };
   });
 }

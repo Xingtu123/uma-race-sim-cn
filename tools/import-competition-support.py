@@ -58,13 +58,17 @@ def main(modules, release_data):
                 suffix = ".framed.jpg" if image_path == guess_thumbnail else ".jpg"
                 thumb.save(art_dir / f"{card_id}{suffix}", quality=82, optimize=True)
         reference_card = reference.get(card_id, {})
+        saved_card = previous.get(str(card_id), {})
+        owner_id = reference_card.get("char_id") or saved_card.get("ownerId")
+        if not owner_id:
+            raise ValueError(f"Missing character ID for support card {card_id}; supply --release-data")
         event_skills = [str(skill_id) for skill_id in reference_card.get("event_skills", []) if str(skill_id) in gold_skills]
         mapped_gold = [str(skill["id"]) for skill in card.get("gold", []) if skill.get("id")]
         gold_ids = list(dict.fromkeys(mapped_gold + event_skills))
         rows.append(dict(
             id=str(card_id), name=name, rarity=rarity, type=card_type,
-            release=reference_card.get("release") or previous.get(str(card_id), {}).get("release") or card.get("release"),
-            goldSkillIds=gold_ids,
+            release=reference_card.get("release") or saved_card.get("release") or card.get("release"),
+            goldSkillIds=gold_ids, ownerId=str(owner_id),
         ))
 
     with roster_path.open("w", encoding="utf-8", newline="\n") as output:

@@ -1,6 +1,6 @@
 import roster from '../../../../data/character-roster.json';
 import type { Tactic } from '@uma-race-sim/engine';
-import { SKILLS } from './sim';
+import { SKILLS, skillsForIds, type SkillEntry } from './sim';
 
 export interface CharacterGoldSkill {
   readonly id: string;
@@ -54,4 +54,58 @@ export function availableTactic(tactic: Tactic, characterId: string | undefined)
 
 export function skillBranches(id: string): readonly string[] {
   return skillsByBaseId.get(id) ?? [];
+}
+
+function normalize(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+function fuzzyMatch(text: string, query: string): boolean {
+  const letters = [...query];
+  let index = 0;
+  for (const char of text) {
+    if (char === letters[index]) index++;
+    if (index === letters.length) return true;
+  }
+  return letters.length === 0;
+}
+
+export function characterSearchNames(card: CharacterCard): readonly string[] {
+  return [card.name, card.characterName, ...card.aliases, card.id];
+}
+
+export function matchesCharacterSearch(query: string, names: readonly string[]): boolean {
+  const terms = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  if (terms.length === 0) return true;
+  const normalized = names.map(normalize);
+  return terms.every(term => normalized.some(name => fuzzyMatch(name, term)));
+}
+
+export interface InheritedUnique {
+  id: string;
+  card: CharacterCard;
+  name: string;
+  variants: readonly [SkillEntry, ...SkillEntry[]];
+}
+
+export const INHERITED_UNIQUES: readonly InheritedUnique[] = CHARACTERS.flatMap(card => {
+  return card.unique.flatMap(uniqueId => {
+    // CN inheritance IDs for roster cards are the original six-digit skill ID plus 800000.
+    const id = String(Number(uniqueId) + 800000);
+    const [skill, ...branches] = skillsForIds(skillBranches(id)).filter(entry => entry.rarity === 'uniqueHeir');
+    if (skill === undefined || ![skill, ...branches].some(entry => entry.cnReleased)) return [];
+    return [{ id, card, name: skill.name.replace(/\(\d+\)$/, ''), variants: [skill, ...branches] as const }];
+  });
+});
+const inheritablesById = new Map(INHERITED_UNIQUES.map(skill => [skill.id, skill]));
+
+export function findInheritedUnique(id: string | null): InheritedUnique | undefined {
+  return id === null ? undefined : inheritablesById.get(id);
+}
+
+export function searchInheritedUniques(query: string): readonly InheritedUnique[] {
+  return INHERITED_UNIQUES.filter(({ card, variants }) => matchesCharacterSearch(query, [
+    ...characterSearchNames(card),
+    ...variants.flatMap(skill => [skill.name, skill.nameTrad ?? '', skill.nameJa ?? '']),
+  ]));
 }

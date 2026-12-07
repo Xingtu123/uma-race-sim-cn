@@ -40,6 +40,7 @@ export function SkillPicker({ selected, onChange, course, runner }: Props): JSX.
     <div className="skill-search">
       <input
         type="text"
+        aria-label="搜索技能"
         placeholder={`搜索技能(简中/繁中/日文名),已选 ${selected.length}/${MAX_SELECTED_SKILLS}`}
         value={query}
         onChange={e => setQuery(e.target.value)}

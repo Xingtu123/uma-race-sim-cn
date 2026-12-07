@@ -15,7 +15,7 @@ interface Props {
   manualPositions: ReadonlyMap<string, number>;
   characterGold?: readonly CharacterGoldSkill[];
   conditionalRates?: ConditionalRates;
-  onEvolutionSelect: (goldId: string, routeId: string) => boolean;
+  onEvolutionSelect?: (goldId: string, routeId: string) => boolean;
   onPositionChange: (id: string, meter: number | undefined) => void;
 }
 
@@ -105,7 +105,7 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                 <tr className={r.applicable ? undefined : 'row-off'}>
                   <td>{idx}</td>
                   <td>
-                    {gold !== undefined && firstBranch && (
+                    {onEvolutionSelect !== undefined && gold !== undefined && firstBranch && (
                       <span className="evolution-controls">
                         <button type="button" className="skill-action" aria-expanded={evolutionMenu === r.skillId}
                           aria-label={`${r.name} 选择进化`}
