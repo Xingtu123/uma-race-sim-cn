@@ -25,10 +25,12 @@ vi.mock('../src/lib/sim', async importOriginal => {
     conditionalPosition: true,
   };
   const { SKILLS } = await importOriginal<typeof import('../src/lib/sim')>();
+  const electric = SKILLS.find(skill => skill.id === '202401')!;
   return { SKILLS: [
     recovery,
     { ...recovery, id: 'mixed', effects: [...recovery.effects, { type: 'targetSpeed', value: 0.4 }] },
     ...SKILLS.filter(skill => [...uncertainIds, ...fixedIds].includes(skill.id)),
+    { ...electric, id: 'short-window', condition: { kind: 'distanceRate', fromPct: 66.6875, toPct: 80 } },
   ] };
 });
 
@@ -42,24 +44,29 @@ test('区间和临场概率取样时，纯回复为零，混合技能仍统计�
   expect(rows[1]!.meanBodies).toBeGreaterThan(0);
 });
 
-test('阪神英里赛按区间计算追赶和受阻技能，固定固有及继承版只取规则位置', () => {
+test('整体排行对追赶和受阻用最速收益，终盘情景不会因延长窗口而稀释', () => {
   const mile = (courseData as Course[]).find(candidate => candidate.id === 'c10903')!;
   const runner = freshRunner([]);
   const rows = new Map([...rankSkills(mile, runner)].flatMap(row => row === null ? [] : [[row.id, row]]));
   for (const id of uncertainIds) {
     const row = rows.get(id)!;
-    expect(row.sampleCount).toBeGreaterThanOrEqual(31);
-    expect(row.minBodies).toBeLessThan(row.maxBodies);
-    expect(row.meanBodies).toBeLessThan(row.ruleBodies);
-    const report = ablate(mile, { ...runner, skills: [SKILLS.find(skill => skill.id === id)!] });
-    expect(report.rows[0]!.expectedBody).toBeCloseTo(row.meanBodies, 8);
+    expect(row.fastestReference).toBe(true);
+    expect(row.sampleCount).toBe(1);
+    expect(row.meanBodies).toBeCloseTo(row.ruleBodies, 10);
   }
   for (const id of fixedIds) {
     const row = rows.get(id)!;
     expect(row.sampleCount).toBe(1);
+    expect(row.fastestReference).toBeFalsy();
     expect(row.minBodies).toBe(row.maxBodies);
     expect(row.meanBodies).toBeCloseTo(row.ruleBodies, 10);
   }
+  const endgame = new Map([...rankSkills(mile, runner, undefined, 'endgame')].flatMap(row => row === null ? [] : [[row.id, row]]));
+  const full = endgame.get('202401')!.endgame!;
+  const short = endgame.get('short-window')!.endgame!;
+  expect(full.bodies[1]).toBeGreaterThan(0);
+  expect(full.bodies).toEqual(short.bodies);
+  expect(full.effective.length).toBeGreaterThan(0);
   const skill = SKILLS.find(skill => skill.id === '202401')!;
   const manual = ablate(mile, { ...runner, skills: [skill] }, new Map([[skill.id, 1250]]));
   expect(manual.rows[0]!.expectedBody).toBeUndefined();

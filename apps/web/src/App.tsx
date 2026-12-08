@@ -129,9 +129,8 @@ export function App(): JSX.Element {
   }, [course, runner, manualPositions]);
 
   /**
-   * 耐力温存判定(614tools 耐力计算器口径):
-   * 探针模拟(体力可降至负、不温存)求"不温存跑完全程所需 HP"= maxHp − min(hp);
-   * 温存回避线 = 所需 ×1.04(判定余量)×1.05(默认安全余量);
+   * 完赛体力参考:探针模拟允许体力降至负值，所需 HP = maxHp − min(hp)。
+   * 参考线 = 所需 ×1.04(判定余量)×1.05(默认安全余量)。
    * 到达度 = maxHp / 回避线;结论:≥100% 余量充足 / 实际能跑完但 <100% 无余量 / 否则耐力不足。
    */
   const staminaJudge = useMemo(() => {
@@ -172,7 +171,7 @@ export function App(): JSX.Element {
           技能发动 <b>{activatedCount}/{runner.skills.length}</b>
         </span>
         <span className="item warn">
-          {result.exhaustedAtMeter === null ? '体力充足' : `体力归零 @ ${Math.round(result.exhaustedAtMeter)}m(温存)`}
+          {result.exhaustedAtMeter === null ? '体力未耗尽' : `体力耗尽 @ ${Math.round(result.exhaustedAtMeter)}m`}
         </span>
         {result.runawayCompetition !== undefined && (
           <span className="item" title="按约 150 米开始、对手未提前拉开距离的争位情景估算。耗体是该区间总消耗，不温存额外需求是与同配置单大逃相比的差额。">
@@ -200,10 +199,10 @@ export function App(): JSX.Element {
         <span
           className={`item ${staminaJudge.verdict === 'safe' ? '' : 'warn'}`}
           title={
-            '耐力温存判定(温存回避口径):不温存跑完全程所需 HP ' +
-            `${Math.round(staminaJudge.required)} × 1.04(判定余量) × 1.05(安全余量) = 回避线 ` +
+            '完赛体力参考：不考虑耗尽减速时的所需 HP ' +
+            `${Math.round(staminaJudge.required)} × 1.04(判定余量) × 1.05(安全余量) = 参考线 ` +
             `${Math.round(staminaJudge.avoidLine)};体力上限 ${Math.round(result.maxHp)};` +
-            '到达度 = 上限/回避线,≥100% 判定余量充足。'
+            '到达度 = 上限/参考线，≥100% 判定余量充足。'
           }
         >
           耐力判定{' '}
@@ -227,6 +226,7 @@ export function App(): JSX.Element {
               spurtStartMeter={result.spurtStartMeter}
               spurtStartSec={result.spurtStartSec}
               exhaustedAtMeter={result.exhaustedAtMeter}
+              staminaConservationAtMeter={result.staminaConservationAtMeter}
               skillOrder={skillOrder}
               hoverMeter={hoverMeter}
               onHover={setHoverMeter}
@@ -269,7 +269,7 @@ export function App(): JSX.Element {
       </div>
 
       <p className="disclaimer">
-        由 mioX 通过 AI 制作,仅供个人测试使用,非官方同人开源工具(GPL-3.0),与 Cygames/bilibili 无关;《赛马娘 Pretty Derby》名称与商标归各权利方所有。
+        由 星途 参考 mioX 的 github 开源项目 通过 AI 进行更新维护,仅供个人测试使用,非官方同人开源工具(GPL-3.0),与 Cygames/bilibili 无关;《赛马娘 Pretty Derby》名称与商标归各权利方所有。
         数据来源:公开解包数据与社区攻略资料整理;数值仅作育成参考。随机机制(焦躁/追比/多马阻挡等)不参与 v0.1 计算,近似项已在界面标注。
       </p>
     </div>

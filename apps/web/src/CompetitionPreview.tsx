@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { realStraights } from '@uma-race-sim/engine';
 import type { Course, RunnerConfig, Stats } from '@uma-race-sim/engine';
 import { AblationTable } from './components/AblationTable';
@@ -34,10 +35,45 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
   const [motivation, setMotivation] = useState(DEFAULT_CONFIG.motivation);
   const [hintLevels, setHintLevels] = useState<HintLevels>({});
   const [trial, setTrial] = useState(() => readCompetitionSkillTrial(event.id, course));
+  const trialHeading = useRef<HTMLHeadingElement>(null);
+  const scrollToTrial = useRef(false);
   useEffect(() => writeCompetitionSkillTrial(event.id, trial), [event.id, trial]);
+  useEffect(() => {
+    if (section === 'course' && scrollToTrial.current) {
+      scrollToTrial.current = false;
+      trialHeading.current?.focus({ preventScroll: true });
+      trialHeading.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [section]);
   const runners = useMemo(() => new Map(COMPETITION_TACTICS.map(style => [style, buildRunner({
     ...DEFAULT_CONFIG, ...environment, tactic: style, stats, distanceAptitude, surfaceAptitude, motivation,
   })])), [environment, stats, distanceAptitude, surfaceAptitude, motivation]);
+
+  function addTrialSkills(ids: readonly string[]): boolean {
+    const skillIds = [...new Set([...trial.skillIds, ...ids])];
+    if (skillIds.length > MAX_SELECTED_SKILLS) return false;
+    if (skillIds.length > trial.skillIds.length) setTrial(current => ({ ...current, skillIds }));
+    return true;
+  }
+
+  const referenceFields = <>
+    {(Object.keys(STAT_LABELS) as (keyof Stats)[]).map(key => (
+      <label key={key}>{STAT_LABELS[key]} <input type="number" min={1} max={2400} value={stats[key]}
+        onChange={event => {
+          const value = Math.min(2400, Math.max(1, Number(event.target.value) || 1));
+          setStats(current => current[key] === value ? current : { ...current, [key]: value });
+        }} /></label>
+    ))}
+    <label>距离适性 <select value={distanceAptitude} onChange={event => setDistanceAptitude(event.target.value as typeof distanceAptitude)}>
+      {APTITUDES.map(value => <option key={value}>{value}</option>)}
+    </select></label>
+    <label>场地适性 <select value={surfaceAptitude} onChange={event => setSurfaceAptitude(event.target.value as typeof surfaceAptitude)}>
+      {APTITUDES.map(value => <option key={value}>{value}</option>)}
+    </select></label>
+    <label>干劲 <select value={motivation} onChange={event => setMotivation(event.target.value as typeof motivation)}>
+      {Object.entries(MOTIVATION_LABEL).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+    </select></label>
+  </>;
 
   return (
     <>
@@ -56,11 +92,21 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
       </nav>
 
       {section === 'course' && (
-        <CompetitionCourseTrial course={course} runner={runners.get(tactic)!} tactic={tactic} onTacticChange={setTactic}
+        <CompetitionCourseTrial course={course} runner={runners.get(tactic)!} runnerControls={
+          <div className="competition-controls competition-course-runner" role="group" aria-label="赛道试算配置">
+            {referenceFields}
+            <label>跑法 <select value={tactic} onChange={event => {
+              const style = COMPETITION_TACTICS.find(value => value === event.target.value);
+              if (style !== undefined) setTactic(style);
+            }}>
+              {COMPETITION_TACTICS.map(value => <option key={value} value={value}>{TACTIC_LABEL[value]}</option>)}
+            </select></label>
+          </div>
+        }
           environment={environment} environmentSource={event.environmentSource}
           environmentSourceLabel={event.environmentSourceLabel}
           onEnvironmentChange={environmentEditable ? setAdjustedEnvironment : undefined}
-          skillIds={trial.skillIds} chosenPositions={trial.chosenPositions}
+          trialHeading={trialHeading} skillIds={trial.skillIds} chosenPositions={trial.chosenPositions}
           onSkillsChange={skillIds => setTrial(current => ({
             skillIds,
             chosenPositions: new Map([...current.chosenPositions].filter(([id]) => skillIds.includes(id))),
@@ -75,7 +121,15 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
       )}
 
       <div hidden={section !== 'lineup'}>
-        <CompetitionLineup competition={event} course={course} runners={runners} active={section === 'lineup'} onRank={next => { setTactic(next); setSection('ranking'); }} />
+        <CompetitionLineup competition={event} course={course} runners={runners} active={section === 'lineup'}
+          onRank={next => { setTactic(next); setSection('ranking'); }}
+          onImportSkills={(ids, style) => {
+            if (!addTrialSkills(ids)) return false;
+            scrollToTrial.current = true;
+            setTactic(style);
+            setSection('course');
+            return true;
+          }} />
       </div>
 
       <section className="competition-ranking" hidden={section !== 'ranking'} aria-label="大赛四跑法排行">
@@ -85,31 +139,10 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
             {COMPETITION_TACTICS.map(value => <button key={value} type="button" aria-pressed={tactic === value}
               onClick={() => setTactic(value)}>{TACTIC_LABEL[value]}</button>)}
           </div>
-          <div className="competition-controls">
-            {(Object.keys(STAT_LABELS) as (keyof Stats)[]).map(key => (
-              <label key={key}>{STAT_LABELS[key]} <input type="number" min={1} max={2400} value={stats[key]}
-                onChange={e => {
-                  const value = Math.min(2400, Math.max(1, Number(e.target.value) || 1));
-                  setStats(current => current[key] === value ? current : { ...current, [key]: value });
-                }} /></label>
-            ))}
-            <label>距离适性 <select value={distanceAptitude} onChange={e => setDistanceAptitude(e.target.value as typeof distanceAptitude)}>
-              {APTITUDES.map(value => <option key={value}>{value}</option>)}
-            </select></label>
-            <label>场地适性 <select value={surfaceAptitude} onChange={e => setSurfaceAptitude(e.target.value as typeof surfaceAptitude)}>
-              {APTITUDES.map(value => <option key={value}>{value}</option>)}
-            </select></label>
-            <label>干劲 <select value={motivation} onChange={e => setMotivation(e.target.value as typeof motivation)}>
-              {Object.entries(MOTIVATION_LABEL).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select></label>
-          </div>
+          <div className="competition-controls">{referenceFields}</div>
         </div>
         <SkillRanking course={course} runner={runners.get(tactic)!} selected={trial.skillIds} hintLevels={hintLevels}
-          onAdd={ids => setTrial(current => {
-            const missing = ids.filter(id => !current.skillIds.includes(id));
-            if (missing.length === 0 || current.skillIds.length + missing.length > MAX_SELECTED_SKILLS) return current;
-            return { ...current, skillIds: [...current.skillIds, ...missing] };
-          })}
+          onAdd={addTrialSkills}
           onHintChange={(id, level) => {
             if (isHintLevel(level)) setHintLevels(current => ({ ...current, [id]: level }));
           }} />
@@ -120,17 +153,17 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
 }
 
 function CompetitionCourseTrial({
-  course, runner, tactic, onTacticChange, environment, environmentSource, environmentSourceLabel, onEnvironmentChange,
-  skillIds, chosenPositions, onSkillsChange, onPositionChange,
+  course, runner, runnerControls, environment, environmentSource, environmentSourceLabel, onEnvironmentChange,
+  trialHeading, skillIds, chosenPositions, onSkillsChange, onPositionChange,
 }: {
   course: Course;
   runner: RunnerConfig;
-  tactic: CompetitionTactic;
-  onTacticChange: (value: CompetitionTactic) => void;
+  runnerControls: ReactNode;
   environment: CompetitionEnvironment;
   environmentSource: string;
   environmentSourceLabel: string;
   onEnvironmentChange?: (value: CompetitionEnvironment) => void;
+  trialHeading: Ref<HTMLHeadingElement>;
   skillIds: readonly string[];
   chosenPositions: ReadonlyMap<string, number>;
   onSkillsChange: (ids: readonly string[]) => void;
@@ -138,6 +171,7 @@ function CompetitionCourseTrial({
 }): JSX.Element {
   const [hoverMeter, setHoverMeter] = useState<number | null>(null);
   const [plotArea, setPlotArea] = useState<{ left: number; width: number }>();
+  const [resetVersion, setResetVersion] = useState(0);
   const { result, report, skillOrder, manualPositions, describePoint } = useSkillTrial(course, runner, skillIds, chosenPositions);
   const lastCorner = course.corners.at(-1);
   const lastStraight = realStraights(course).at(-1);
@@ -167,17 +201,11 @@ function CompetitionCourseTrial({
               </select></label>
             </fieldset>
           </div>
-          <div className="competition-controls">
-            <label>试算跑法 <select value={tactic} onChange={event => {
-              const style = COMPETITION_TACTICS.find(value => value === event.target.value);
-              if (style !== undefined) onTacticChange(style);
-            }}>
-              {COMPETITION_TACTICS.map(value => <option key={value} value={value}>{TACTIC_LABEL[value]}</option>)}
-            </select></label>
-          </div>
+          {runnerControls}
         </div>
         <TrackBar course={course} tall activations={result.activations} skillOrder={skillOrder}
           spurtStartMeter={result.spurtStartMeter} spurtStartSec={result.spurtStartSec} exhaustedAtMeter={result.exhaustedAtMeter}
+          staminaConservationAtMeter={result.staminaConservationAtMeter}
           hoverMeter={hoverMeter} onHover={setHoverMeter} align={plotArea} describePoint={describePoint} />
         <Chart distance={course.distance} result={result} hoverMeter={hoverMeter} onHover={setHoverMeter} onPlotArea={setPlotArea} />
         <dl className="competition-metrics">
@@ -190,8 +218,14 @@ function CompetitionCourseTrial({
           target="_blank" rel="noopener noreferrer">{environmentSourceLabel}</a>，简中服正式环境待确认。</p>
       </section>
       <section className="panel competition-skill-trial" aria-labelledby="competition-skill-trial-heading">
-        <h2 id="competition-skill-trial-heading">技能试算</h2>
-        <SkillPicker selected={skillIds} onChange={onSkillsChange} course={course} runner={runner} />
+        <div className="competition-skill-trial-heading">
+          <h2 id="competition-skill-trial-heading" ref={trialHeading} tabIndex={-1}>技能试算</h2>
+          <button type="button" className="skill-action" onClick={() => {
+            onSkillsChange([]);
+            setResetVersion(version => version + 1);
+          }}>重置技能试算</button>
+        </div>
+        <SkillPicker key={resetVersion} selected={skillIds} onChange={onSkillsChange} course={course} runner={runner} />
         {report === null ? <p className="note">尚未选择技能。搜索并添加后可查看发动位置和马身收益。</p> : (
           <>
             <h2>每技能马身收益</h2>
@@ -217,7 +251,8 @@ export function CompetitionPreview({ eventId }: { eventId?: string } = {}): JSX.
                   {item.banner !== undefined && <img className="competition-gallery-banner" src={item.banner.image} alt="" />}
                   <div className="competition-gallery-caption">
                     <h2>{item.name}</h2>
-                    <span>{item.layout} · {item.format === 'loh' ? '群英联赛' : '冠军集会'}</span>
+                    <span>{item.layout} · {item.format === 'loh' ? '英杰集结战（LOH）' : '冠军集会'}</span>
+                    {item.format === 'loh' && item.banner !== undefined && <span className="competition-gallery-source"> · {item.banner.sourceLabel}</span>}
                   </div>
                 </a>
               </li>

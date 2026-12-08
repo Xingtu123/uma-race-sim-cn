@@ -5,7 +5,7 @@ import { CompetitionEvent, CompetitionPreview } from '../src/CompetitionPreview'
 import { CompetitionLineup } from '../src/components/CompetitionLineup';
 import {
   COMPETITION_HREF, COMPETITIONS, SUPPORT_BY_ID, SUPPORT_CARDS, SUPPORT_TYPE_ORDER, competitionCharacterLink, deckGoldSkillIds, readCompetitionLineup,
-  scenarioGoldSkillIds, supportConflict, supportWikiLink, writeCompetitionLineup,
+  removeMainSupport, scenarioGoldSkillIds, supportConflict, supportWikiLink, writeCompetitionLineup,
 } from '../src/lib/competition';
 import { CHARACTERS, INHERITED_UNIQUES, findCharacter, searchInheritedUniques } from '../src/lib/characters';
 import { assessCompetitionSkill, findCompetitionAccelerationPartner } from '../src/lib/competitionSkillAssessment';
@@ -66,14 +66,25 @@ test('阪神预览复用草地 1400 米赛道并显示四跑法入口', () => {
   expect(html).toMatch(/<nav[^>]+aria-label="大赛预览栏目"[^>]*>.*?赛道概览.*?阵容配卡.*?技能排行.*?<\/nav>/);
   expect(html).toMatch(/aria-label="赛道图".*?aria-label="速度和剩余体力".*?中盘起点/);
   expect(html).toContain('aria-label="搜索技能"');
+  expect(html).toMatch(/aria-label="赛道试算配置"><label>速度 .*耐力 .*力量 .*根性 .*智力 .*距离适性 .*场地适性 .*干劲 .*跑法 /);
+  expect(html).not.toContain('试算跑法');
   expect(html).toMatch(/id="competition-course-heading"[^>]*>[^<]*<\/h2><fieldset[^>]*aria-label="试算环境" disabled=""/);
   expect(html).not.toContain('<h2>试算环境</h2>');
   for (const tactic of ['逃马', '先行', '差行', '追马']) expect(html).toContain(`>${tactic}</button>`);
 });
 
 test('LOH 的试算环境可编辑并位于赛道标题旁', () => {
-  const html = renderToStaticMarkup(<CompetitionEvent event={{ ...event, id: 'loh-test', format: 'loh' }} />);
+  const kyoto = COMPETITIONS.find(item => item.id === 'cn-kyoto-3200-loh')!;
+  expect(kyoto).toMatchObject({ format: 'loh', layout: '外圈', entrants: 3, scenario: 'uaf',
+    environment: { groundCondition: 0, weather: 1, season: 1 } });
+  expect(findCourse(kyoto.courseId)).toMatchObject({ venue: '京都', distance: 3200, surface: 'turf', rotation: 1 });
+  const html = renderToStaticMarkup(<CompetitionEvent event={kyoto} />);
   expect(html).toMatch(/id="competition-course-heading"[^>]*>[^<]*<\/h2><fieldset[^>]*aria-label="试算环境"><label>场地状态/);
+  expect(html).toContain('kyoto-loh-');
+  expect(html).toContain('2133 米');
+  expect(html).toContain('2797 米');
+  expect(html).toContain('剧本金技能（U.A.F. 参考）');
+  expect(html).toContain('爆热的闪耀！');
 });
 
 test('赛事试算复用选技、手动发动和收益明细，并把同一次模拟的发动位置传给赛道图', () => {
@@ -98,7 +109,12 @@ test('赛事试算复用选技、手动发动和收益明细，并把同一次�
   expect(html).toContain('aria-label="删除 巅峰之梦"');
   expect(html).toContain('每技能马身收益');
   expect(html).toContain('巅峰之梦 手动发动米数');
-  expect(html).toContain('data-activation="210291">巅峰之梦，1150 米发动');
+  const reference = simulate(course, buildRunner({
+    ...DEFAULT_CONFIG, ...event.environment, tactic: 'nige', skillIds: ['210291', '900201'],
+  }), { manualPositions: new Map([['210291', 1150]]) });
+  const activation = reference.activations.find(entry => entry.skillId === '210291')!;
+  expect(activation.atMeter).toBeGreaterThanOrEqual(1150);
+  expect(html).toContain(`data-activation="210291">巅峰之梦，${Math.round(activation.atMeter)} 米发动`);
 });
 
 test('赛事阵容独立保存马娘、跑法和六个协助卡槽', () => {
@@ -110,8 +126,10 @@ test('赛事阵容独立保存马娘、跑法和六个协助卡槽', () => {
   const lineup = readCompetitionLineup(event);
   expect(lineup).toHaveLength(3);
   expect(lineup[0]!.supportIds).toHaveLength(6);
+  expect(lineup[0]!.supportAlternatives).toEqual([[], [], [], [], [], []]);
   expect(lineup[0]!.inheritanceIds).toEqual(Array(6).fill(null));
-  lineup[0] = { characterId: '100201', tactic: 'nige', supportIds: ['30028', '30192', '30044', '30160', '30161', null] };
+  lineup[0] = { characterId: '100201', tactic: 'nige', supportIds: ['30028', '30192', '30044', '30160', '30161', '30150'],
+    supportAlternatives: [['30206', '30019'], [], [], [], [], []] };
   lineup[0]!.inheritanceIds = ['900201', null, null, '900021', null, null];
   writeCompetitionLineup(event, lineup);
   expect(readCompetitionLineup(event)).toEqual(lineup);
@@ -120,8 +138,14 @@ test('赛事阵容独立保存马娘、跑法和六个协助卡槽', () => {
   expect(decodeURIComponent(supportWikiLink(SUPPORT_BY_ID.get('30028')!)!)).toContain('简/【身后迫近的热浪是动力】北部玄驹');
   const course = findCourse(event.courseId);
   const runners = new Map([['nige' as const, buildRunner({ ...DEFAULT_CONFIG, ...event.environment, tactic: 'nige' })]]);
-  const html = renderToStaticMarkup(<CompetitionLineup competition={event} course={course} runners={runners} onRank={() => {}} />);
+  const html = renderToStaticMarkup(<CompetitionLineup competition={event} course={course} runners={runners}
+    onRank={() => {}} onImportSkills={() => true} />);
   expect(html).toContain('competition-avatars/100201.webp');
+  expect(html).toContain('为第 1 卡位添加备选卡');
+  expect(html).toContain('切换第 1 卡位主卡');
+  expect(html).toContain('在 BWIKI 查看 备选卡');
+  expect(html.match(/>一键导入技能试算<\/button>/g)).toHaveLength(3);
+  expect(html).toContain('导入联动金技能');
   expect(html.match(/<button[^>]*>重置配卡<\/button>/g)).toHaveLength(3);
   expect(html.match(/<button[^>]*>重置固有<\/button>/g)).toHaveLength(3);
   expect(html.match(/<button[^>]*disabled=""[^>]*>重置配卡<\/button>/g)).toHaveLength(2);
@@ -131,9 +155,9 @@ test('赛事阵容独立保存马娘、跑法和六个协助卡槽', () => {
   expect(html).toContain('aria-label="选择非主要继承固有 4"');
   expect(html).toMatch(/aria-label="主要继承固有 1"><span[^>]+><img class="skill-badge-icon"[^>]+\/><span class="name">愿者上钩\(继承\)<\/span>/);
   expect(html).toContain('aria-label="非主要继承固有 2"');
-  expect(html).toMatch(/data-rarity="SSR" aria-hidden="true"><img[^>]*support-cards\/30028\.jpg/);
-  for (const id of ['30192', '30044']) {
-    expect(html).toMatch(new RegExp(`data-native-frame="true" aria-hidden="true"><img[^>]*support-cards/${id}\\.framed\\.jpg`));
+  expect(html).toMatch(/data-rarity="SSR" aria-hidden="true"><span class="competition-support-crop"><img[^>]*support-cards\/30028\.jpg/);
+  for (const id of ['30192', '30044', '30150']) {
+    expect(html).toMatch(new RegExp(`data-native-frame="true" aria-hidden="true"><span class="competition-support-crop"><img[^>]*support-cards/${id}\\.framed\\.jpg`));
   }
   expect(html).toContain('support-badges/type-speed.png');
   expect(html).toContain('support-badges/rarity-ssr.png');
@@ -182,6 +206,22 @@ test('缓存和选卡都按角色编号排除同角色协助卡', () => {
   });
   expect(scenarioGoldSkillIds(event, ['30161'], '100701').withChoices).toEqual(['202031', '200461']);
   expect(scenarioGoldSkillIds({ ...event, scenario: undefined }, ['30160']).withChoices).toEqual([]);
+});
+
+test('叉掉主卡后按顺序补上可用备选卡，已移除主卡不回到备选区', () => {
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify([{
+    supportIds: ['30028', '30029'],
+    supportAlternatives: [['30179', '30206', '30019']],
+  }]) });
+  const first = removeMainSupport(readCompetitionLineup(event)[0]!, 0);
+  expect(first.supportIds.slice(0, 2)).toEqual(['30206', '30029']);
+  expect(first.supportAlternatives[0]).toEqual(['30179', '30019']);
+  expect(deckGoldSkillIds(first.supportIds)).toEqual(['201612', '200441']);
+  const second = removeMainSupport(first, 0);
+  expect(second.supportIds[0]).toBe('30019');
+  const empty = removeMainSupport(second, 0);
+  expect(empty.supportIds[0]).toBeNull();
+  expect(empty.supportAlternatives[0]).toEqual(['30179']);
 });
 
 test('阪神 1400 米的巅峰之梦单放为零，搭配可用加速技能时有正收益', () => {

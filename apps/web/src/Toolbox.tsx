@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { ComponentType } from 'react';
 import { App } from './App';
+import { BatchRace } from './BatchRace';
 import { CompetitionPreview } from './CompetitionPreview';
 import { COMPETITION_HREF } from './lib/competition';
 import './toolbox.css';
@@ -25,7 +26,11 @@ const competitionPreview: Tool = {
   description: '按赛事查看赛道和四跑法技能排行，搭配出战阵容与协助卡。',
   Component: CompetitionPreview,
 };
-const tools: readonly Tool[] = [raceSimulator, competitionPreview];
+const tools: readonly Tool[] = [raceSimulator, competitionPreview, {
+  href: '#/tools/batch-race', title: '批量多位马娘比赛模拟',
+  description: '在同一赛道下对照多套马娘配置的完赛用时与体力。',
+  Component: BatchRace,
+}];
 
 function subscribeToHash(notify: () => void): () => void {
   window.addEventListener('hashchange', notify);
@@ -61,13 +66,6 @@ function Home(): JSX.Element {
               </a>
             </li>
           ))}
-          <li className="toolbox-tile toolbox-tile--reserved">
-            <span className="toolbox-track-mark" aria-hidden="true" />
-            <div>
-              <h3>批量多位马娘比赛模拟</h3>
-              <p>预留功能</p>
-            </div>
-          </li>
           <li className="toolbox-tile toolbox-tile--reserved" aria-hidden="true" />
         </ul>
       </section>

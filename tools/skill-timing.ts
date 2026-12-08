@@ -15,6 +15,10 @@ export function correctTiming(
 ): Record<string, unknown> {
   const alternatives = code.replace(/\s/g, '').split('@').map(variant => variant.split('&'));
   const pre = precondition.replace(/\s/g, '');
+  if (condition.kind === 'straightFastest' &&
+      code.replace(/\s/g, '') === 'phase>=2&corner==0&order<=2&straight_front_type==2') {
+    return { ...condition, kind: 'backStraight' };
+  }
   if (!pre.includes('@')) {
     const phase = pre.match(/(?:^|&)phase>=([0-3])(?:&|$)/)?.[1];
     const slope = pre.match(/(?:^|&)slope==([12])(?:&|$)/)?.[1];

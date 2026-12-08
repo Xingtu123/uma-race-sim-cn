@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { RARITY_LEVEL_FACTOR } from '../src/constants';
 import { activationRegions, simulate } from '../src';
-import type { SkillConfig } from '../src/types';
+import type { Course, SkillConfig } from '../src/types';
 import { makeRunner, TOKYO_TURF_2400 } from './fixtures';
 
 /**
@@ -14,6 +14,24 @@ import { makeRunner, TOKYO_TURF_2400 } from './fixtures';
 const skillsUrl = new URL('../../../data/skills.json', import.meta.url);
 const skills = JSON.parse(readFileSync(fileURLToPath(skillsUrl), 'utf8')) as (SkillConfig & { nameJa?: string })[];
 const heirs = skills.filter(s => s.rarity === 'uniqueHeir');
+
+test('京都 3000 米的凯歌和 DOYA 各只发动一次，重叠时优先速度加速分支', () => {
+  const coursesUrl = new URL('../../../data/courses.json', import.meta.url);
+  const courses = JSON.parse(readFileSync(fileURLToPath(coursesUrl), 'utf8')) as Course[];
+  const kyoto = courses.find(course => course.id === 'c10810')!;
+  for (const ids of [['900681', '910201'], ['100681', '110201']]) {
+    const selected = ids.flatMap(id => [2, 1].map(branch => skills.find(skill => skill.id === `${id}-b${branch}`)!));
+    const result = simulate(kyoto, makeRunner({ tactic: 'nige', skills: selected }));
+    expect(result.activations.map(activation => activation.skillId)).toEqual(ids.map(id => `${id}-b1`));
+    expect(activationRegions(selected[3]!.condition, kyoto)).toEqual([[2000, 2100]]);
+    const withoutLateBackStraight = {
+      ...kyoto,
+      straights: (kyoto.straights ?? []).map(straight => straight.start === 1650 ? { ...straight, frontType: 1 as const } : straight),
+    };
+    const fallback = simulate(withoutLateBackStraight, makeRunner({ tactic: 'nige', skills: selected }));
+    expect(fallback.activations.map(activation => activation.skillId)).toEqual([`${ids[1]}-b2`, `${ids[0]}-b2`]);
+  }
+});
 
 describe('继承固有技能数据', () => {
   test('继承技已生成(271 固有 × 分支,≥300 条)', () => {

@@ -441,6 +441,8 @@ export interface SimResult {
   readonly hp: Float64Array;
   readonly maxHp: number;
   readonly activations: readonly Activation[];
-  /** 体力归零(进入温存)的位置;未耗尽为 null */
+  /** 体力首次归零的位置;未耗尽为 null */
   readonly exhaustedAtMeter: number | null;
+  /** 中盘首次达到耐力温存估算门槛的位置;未达到为 null */
+  readonly staminaConservationAtMeter: number | null;
 }

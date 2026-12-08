@@ -1,6 +1,6 @@
 import {
   conditionalActivationDraws, MIN_POSITION_SAMPLES, POSITION_STEP_M,
-  samplePositions, samplingSpans, weightedPositionSamples, type ConditionalRates,
+  samplePositions, samplesActivationPosition, samplingSpans, weightedPositionSamples, type ConditionalRates,
 } from '@uma-race-sim/analysis';
 import { BODY_LENGTH_METERS, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, Region, RunnerConfig, SimOptions, SkillEffect } from '@uma-race-sim/engine';
@@ -8,6 +8,9 @@ import { SKILLS, type SkillEntry } from './sim';
 
 const cnSkills = new Map<string, SkillEntry[]>();
 export const RANKING_POSITION_STEP_M = POSITION_STEP_M;
+export const ENDGAME_DELAYS = [0, 1, 3] as const;
+export const EFFECTIVE_BODY_THRESHOLD = 1;
+export type RankingView = 'all' | 'endgame';
 for (const skill of SKILLS) {
   const id = skill.id.replace(/-b\d+$/, '');
   const group = cnSkills.get(id) ?? [];
@@ -30,6 +33,8 @@ export interface RankedSkill {
   boundaryCount: number;
   conditional: boolean;
   approximate: boolean;
+  fastestReference?: boolean;
+  endgame?: { bodies: readonly (number | null)[]; effective: readonly Region[] };
 }
 
 interface PositionRange {
@@ -78,13 +83,24 @@ function weightedMedian(samples: readonly { seconds: number; weight: number }[],
   return samples[samples.length - 1]!.seconds;
 }
 
-export function* rankSkills(course: Course, runner: RunnerConfig, rates?: ConditionalRates): Generator<RankedSkill | null, void> {
+export function* rankSkills(
+  course: Course, runner: RunnerConfig, rates?: ConditionalRates, view: RankingView = 'all',
+): Generator<RankedSkill | null, void> {
   const baseline = { ...runner, skills: runner.skills.filter(skill => skill.id.startsWith('plan-')) };
-  const baselineTime = simulate(course, baseline, { recordTrajectory: false }).finishTimeSec;
+  const baselineResult = simulate(course, baseline);
+  const baselineTime = baselineResult.finishTimeSec;
+  const lateFrame = baselineResult.x.findIndex(meter => meter >= course.phaseBounds.lateStart);
+  const checkpoints = ENDGAME_DELAYS.map(delay => {
+    const time = (baselineResult.t[lateFrame] ?? Infinity) + delay;
+    const frame = baselineResult.t.findIndex(value => value + 1e-9 >= time);
+    return frame < 0 ? null : { meter: baselineResult.x[frame]!, time: baselineResult.t[frame]! };
+  });
   for (const [id, group] of cnSkills) {
     if (!group.some(skill => skill.cnReleased === true)) continue;
     const skills = group.filter(skill => skill.precision !== 'unsupported' && skillApplicable(skill, course, baseline));
     if (skills.length === 0) continue;
+    const accelerators = skills.filter(skill => skill.effects.some(effect => effect.type === 'acceleration' && effect.value > 0));
+    if (view === 'endgame' && accelerators.length === 0) continue;
 
     const withSkill = { ...baseline, skills: [...baseline.skills, ...skills] };
     const nominal = simulate(course, withSkill);
@@ -99,9 +115,91 @@ export function* rankSkills(course: Course, runner: RunnerConfig, rates?: Condit
       return simulate(course, withSkill, { ...options, ...recoveryComparison }).finishTimeSec;
     };
     const ruleBaselineTime = comparisonTime(nominal.finishTimeSec);
+    const bodiesPerSecond = nominal.spurtTargetSpeed / BODY_LENGTH_METERS;
+    const ruleBodies = (ruleBaselineTime - nominal.finishTimeSec) * bodiesPerSecond;
+    const summary = {
+      id, name: group[0]!.name.replace(/\([12]\)$/, ''), variants: group,
+      effectTypes: new Set(effects.map(effect => effect.type)),
+      ruleBodies, conditional: skills.some(skill => skill.conditionalPosition),
+      approximate: skills.some(skill => skill.precision === 'approx'),
+    };
+    const fastestReference = skills.some(skill => skill.conditionalPosition && !skill.randomPosition && samplesActivationPosition(skill));
+    if (view === 'endgame') {
+      // 每个分支在同一无该技能的轨迹取点，避免提前发动的分支改变比较时刻。
+      const bodies: (number | null)[] = checkpoints.map(() => null);
+      const effective: Region[] = [];
+      let eligible = false;
+      for (const skill of accelerators) {
+        const single = { ...baseline, skills: [...baseline.skills, skill] };
+        const reference = simulate(course, single);
+        const activation = reference.activations.find(entry => entry.skillId === skill.id);
+        const measure = (meter: number, time?: number): number | null => {
+          const options = { sampledPositions: new Map([[skill.id, meter]]), recordTrajectory: false };
+          const result = simulate(course, single, options);
+          const fired = result.activations.find(entry => entry.skillId === skill.id);
+          if (fired === undefined || (time !== undefined && Math.abs(fired.atSec - time) > 1e-6)) return null;
+          const comparison = skill.effects.some(isPositiveRecovery)
+            ? simulate(course, single, { ...options, inertSkills: new Set([skill.id]), retainRecovery: true }).finishTimeSec : baselineTime;
+          return (comparison - result.finishTimeSec) * result.spurtTargetSpeed / BODY_LENGTH_METERS;
+        };
+        const spans = samplingSpans(skill, course, reference).flatMap(([start, end]): Region[] =>
+          end > course.phaseBounds.lateStart ? [[Math.max(start, course.phaseBounds.lateStart), end]] : []);
+        if (spans.length === 0) {
+          if (activation === undefined || activation.atMeter < course.phaseBounds.lateStart) continue;
+          eligible = true;
+          const comparison = skill.effects.some(isPositiveRecovery)
+            ? simulate(course, single, { recordTrajectory: false, inertSkills: new Set([skill.id]), retainRecovery: true }).finishTimeSec
+            : baselineTime;
+          const value = (comparison - reference.finishTimeSec) * reference.spurtTargetSpeed / BODY_LENGTH_METERS;
+          if (value >= EFFECTIVE_BODY_THRESHOLD) effective.push([activation.atMeter, activation.atMeter]);
+          checkpoints.forEach((point, index) => {
+            if (point !== null && Math.abs(point.time - activation.atSec) < 1e-6) {
+              bodies[index] = Math.max(value, bodies[index] ?? -Infinity);
+            }
+          });
+          continue;
+        }
+        eligible = true;
+        checkpoints.forEach((point, index) => {
+          if (point === null || point.meter >= course.distance || !spans.some(([start, end]) => point.meter >= start && point.meter <= end)) return;
+          const value = measure(point.meter, point.time);
+          if (value !== null) bodies[index] = Math.max(value, bodies[index] ?? -Infinity);
+        });
+        for (const [start, end] of spans) {
+          for (let left = start; left < end; left += POSITION_STEP_M) {
+            const right = Math.min(left + POSITION_STEP_M, end);
+            const middle = (left + right) / 2;
+            const frame = baselineResult.x.findIndex(meter => meter >= middle);
+            const value = frame < 0 ? null : measure(middle, baselineResult.t[frame]);
+            if (value !== null && value >= EFFECTIVE_BODY_THRESHOLD) effective.push([left, right]);
+            yield null;
+          }
+        }
+      }
+      if (!eligible) continue;
+      const windows: [number, number][] = [];
+      for (const [start, end] of effective.sort((a, b) => a[0] - b[0])) {
+        const last = windows.at(-1);
+        if (last !== undefined && start <= last[1] + 1e-7) last[1] = Math.max(last[1], end);
+        else windows.push([start, end]);
+      }
+      yield { ...summary, fastestReference, endgame: { bodies, effective: windows },
+        meanBodies: ruleBodies, medianBodies: ruleBodies, minBodies: ruleBodies, maxBodies: ruleBodies,
+        meanSeconds: ruleBaselineTime - nominal.finishTimeSec, sampleCount: 1, boundaryCount: 0 };
+      continue;
+    }
     const conditionalIds = skills.filter(skill => skill.conditionalPosition).map(skill => skill.id);
     const passive = skills.some(skill => skill.condition.kind === 'raceStart' && skill.prereq === undefined &&
       skill.effects.length > 0 && skill.effects.every(effect => effect.type === 'passive'));
+    if (fastestReference && !onlyRecovery) {
+      if (nominal.activations.some(activation => skillIds.has(activation.skillId)) ||
+          skills.some(skill => samplingSpans(skill, course, nominal).length > 0)) {
+        yield { ...summary, fastestReference, meanBodies: ruleBodies, medianBodies: ruleBodies,
+          minBodies: ruleBodies, maxBodies: ruleBodies, meanSeconds: ruleBaselineTime - nominal.finishTimeSec,
+          sampleCount: 1, boundaryCount: 0 };
+      }
+      continue;
+    }
     const randomPositions = skills.flatMap(skill => {
       const spans = samplingSpans(skill, course, nominal);
       return spans.length === 0 ? [] : [{
@@ -198,13 +296,8 @@ export function* rankSkills(course: Course, runner: RunnerConfig, rates?: Condit
       }
       sampledPositions.set(id, midpoints.get(id)!);
     }
-    const bodiesPerSecond = nominal.spurtTargetSpeed / BODY_LENGTH_METERS;
     yield {
-      id,
-      name: group[0]!.name.replace(/\([12]\)$/, ''),
-      variants: group,
-      effectTypes: new Set(effects.map(effect => effect.type)),
-      ruleBodies: (ruleBaselineTime - nominal.finishTimeSec) * bodiesPerSecond,
+      ...summary,
       meanBodies: meanSeconds * bodiesPerSecond,
       medianBodies: medianSeconds * bodiesPerSecond,
       minBodies: minSeconds * bodiesPerSecond,
@@ -212,8 +305,6 @@ export function* rankSkills(course: Course, runner: RunnerConfig, rates?: Condit
       meanSeconds,
       sampleCount: samples.length,
       boundaryCount,
-      conditional: skills.some(skill => skill.conditionalPosition),
-      approximate: skills.some(skill => skill.precision === 'approx'),
     };
   }
 }

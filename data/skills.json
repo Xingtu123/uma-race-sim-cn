@@ -28431,7 +28431,7 @@
   ],
   "durationSec": 5,
   "condition": {
-   "kind": "straightFastest",
+   "kind": "backStraight",
    "withinPct": [
     66.66666666666667,
     100
@@ -75326,7 +75326,7 @@
   ],
   "durationSec": 3,
   "condition": {
-   "kind": "straightFastest",
+   "kind": "backStraight",
    "withinPct": [
     66.66666666666667,
     100

@@ -174,8 +174,11 @@ function quantileToMeter(spans: readonly Region[], u: number): number {
   return spans[spans.length - 1]![1];
 }
 
-// 钓鱼、树花（大树快车／西野花）按技能落点判定。名次和前置竞逐决定能否发动。
-const fixedConditionalSkills = new Set(['100101', '900101', '100201', '900201', '100511', '900511']);
+// 这些固有在名次成立的情景下按首个规则位置发动。
+const fixedConditionalSkills = new Set([
+  '100101', '900101', '100201', '900201', '100511', '900511',
+  '100681-b1', '100681-b2', '900681-b1', '900681-b2', '110201-b1', '110201-b2', '910201-b1', '910201-b2',
+]);
 
 export function samplesActivationPosition(skill: SkillConfig): boolean {
   if (fixedConditionalSkills.has(skill.id)) return false;

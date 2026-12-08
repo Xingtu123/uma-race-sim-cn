@@ -17,14 +17,14 @@ export const SKILLS = skillsJson as unknown as SkillEntry[];
 export const MAX_SELECTED_SKILLS = 30;
 const skillById = new Map(SKILLS.map(skill => [skill.id, skill]));
 
-const PHASE_LABEL: Record<number, string> = { 0: '序盘', 1: '中盘', 2: '终盘', 3: '最终盘' };
+const PHASE_LABEL: Record<number, string> = { 0: '序盘', 1: '中盘', 2: '终盘', 3: '终盘后段' };
 const SEGMENT_LABEL: Record<string, string> = {
   cornerFastest: '弯道',
   straightFastest: '直线',
   uphillFastest: '上坡',
   downhillFastest: '下坡',
 };
-const BASE_LABEL: Record<string, string> = { start: '起点', midStart: '中盘起', lateStart: '终盘起', finalStart: '最终盘起' };
+const BASE_LABEL: Record<string, string> = { start: '起点', midStart: '中盘起', lateStart: '终盘起', finalStart: '终盘后段起' };
 const STAT_LABEL: Record<string, string> = { speed: '速度', stamina: '耐力', power: '力量', guts: '根性', wisdom: '智力' };
 
 /** 发动条件 → 中文短描述 */
@@ -159,7 +159,7 @@ export interface UiConfig {
 }
 
 export const DEFAULT_CONFIG: UiConfig = {
-  stats: { speed: 2200, stamina: 1600, power: 1700, guts: 1200, wisdom: 1800 },
+  stats: { speed: 1700, stamina: 1200, power: 1300, guts: 1000, wisdom: 1200 },
   tactic: 'senko',
   distanceAptitude: 'S',
   surfaceAptitude: 'A',

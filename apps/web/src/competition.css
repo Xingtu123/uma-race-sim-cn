@@ -59,14 +59,19 @@
 .competition-preview button[aria-pressed='true'] { background: #e5f0e6; border-color: #67977c; color: #17372c; }
 .competition-preview button:disabled { cursor: default; opacity: .55; }
 .competition-reference, .competition-course, .competition-skill-trial, .competition-entrant { margin-bottom: 12px; }
-.competition-course-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.competition-course-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
 .competition-course-info { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.competition-course-runner { flex: 1 1 690px; min-width: 0; gap: 6px 8px; }
+.competition-course-runner label { white-space: nowrap; }
+.competition-controls.competition-course-runner input[type='number'] { width: 60px; padding-inline: 4px; }
 .competition-course .competition-course-info h2 { margin: 0; }
 .competition-environment { border: 0; margin: 0; padding: 0; min-width: 0; }
 .competition-environment[disabled] { color: #656d78; }
 .competition-environment select:disabled { background: #eef0f2; color: inherit; cursor: default; }
 .competition-environment-source { margin: 8px 0 0; }
 .competition-skill-trial .ablation-scroll { max-height: min(30rem, var(--ablation-table-height, 30rem)); }
+.competition-skill-trial-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.competition-skill-trial .competition-skill-trial-heading h2 { margin: 0; }
 .competition-course { overflow: hidden; }
 .competition-course > .chart-wrap { margin-block: 12px; }
 .competition-course h2, .competition-skill-trial h2, .competition-reference h2 {
@@ -188,19 +193,27 @@
   grid-template-columns: repeat(6, minmax(0, 96px));
   gap: clamp(5px, 1vw, 12px);
 }
+.competition-deck-position {
+  position: relative;
+  min-width: 0;
+}
+.competition-deck:has(.competition-support-switch) .competition-deck-position { padding-top: 26px; }
+.competition-preview .competition-support-switch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  white-space: nowrap;
+}
 .competition-deck-slot {
   position: relative;
   height: auto;
   aspect-ratio: 3 / 4;
   border-radius: 8px;
 }
-.competition-portrait a, .competition-deck-slot a {
+.competition-portrait a, .competition-deck-slot a, .competition-support-alternative a {
   display: block;
-  height: 100%;
-}
-.competition-deck-slot .competition-support-image {
-  display: block;
-  width: 100%;
   height: 100%;
 }
 .competition-preview .competition-slot-add {
@@ -226,7 +239,44 @@
   font-size: 16px;
 }
 .competition-card-edit { right: 3px; }
-.competition-deck-slot > .competition-card-edit { top: auto; bottom: 4px; }
+.competition-support-alternatives {
+  position: relative;
+  margin-top: -52%;
+  pointer-events: none;
+}
+.competition-support-alternative {
+  position: relative;
+  width: 50%;
+  margin-left: 34%;
+  pointer-events: auto;
+}
+.competition-support-alternative + .competition-support-alternative { margin-top: -38%; }
+.competition-support-alternative:nth-child(even) { margin-left: 50%; }
+.competition-support-alternative .competition-support-art { height: auto; padding: 2px; }
+.competition-support-alternative .competition-rarity-tag { font-size: 7px; padding: 0 2px; }
+.competition-preview :is(.competition-support-main-remove, .competition-support-alternative-remove) {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 50%;
+  background: #ffffffed;
+  font-size: 12px;
+}
+.competition-preview .competition-support-main-remove { width: 20px; height: 20px; font-size: 15px; }
+.competition-preview .competition-support-add-alternative {
+  display: block;
+  margin: 4px auto 0;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  font-size: 16px;
+  line-height: 1;
+}
 .competition-card-remove { left: 3px; }
 .competition-support-picker { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); }
 .competition-support-close { margin-inline-start: auto; }
@@ -240,10 +290,6 @@
   border: 0;
   padding: 0;
   background: transparent;
-}
-.competition-card-option[aria-pressed='true'], .competition-card-option:hover:not(:disabled) {
-  outline: 2px solid #4c856a;
-  outline-offset: 2px;
 }
 .competition-card-grid + .competition-card-grid {
   border-top: 1px solid var(--border);
@@ -261,19 +307,27 @@
 }
 .competition-support-art[data-rarity='SR'] { background: linear-gradient(120deg, #b98424, #ffe792, #b98424); }
 .competition-support-art[data-rarity='R'] { background: linear-gradient(120deg, #8d879a, #e6e6ef, #8d879a); }
-.competition-support-art .competition-support-image, .competition-card-placeholder {
+.competition-card-option:is([aria-pressed='true'], :hover:not(:disabled)) .competition-support-art {
+  background: #4c856a;
+}
+.competition-support-crop, .competition-card-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #eef3eb;
+}
+.competition-support-image {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 4px;
-  background: #eef3eb;
 }
-.competition-support-art[data-native-frame='true'] {
-  padding: 0;
-  background: transparent;
+/* Cached thumbnails include a black margin and a printed card frame. Show only the artwork. */
+.competition-support-art[data-native-frame='true'] .competition-support-image {
+  transform: scale(1.15);
 }
-.competition-support-art[data-native-frame='true'] .competition-support-image { border-radius: inherit; }
 .competition-support-art .competition-type-badge,
 .competition-rarity-badge, .competition-rarity-tag { position: absolute; top: 2px; }
 .competition-support-art .competition-type-badge { right: 2px; width: 20%; height: auto; }
@@ -291,6 +345,8 @@
   border-left: 1px solid var(--border);
   padding-left: 12px;
 }
+.competition-gold-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.competition-gold-badges + .competition-gold-actions { margin-top: 8px; }
 .competition-gold-skills h3 { margin: 0 0 5px; font-size: 13px; color: #6e4b17; }
 .competition-gold-skills h3:not(:first-child) { margin-top: 10px; }
 .competition-gold-skills [data-skill-assessment='blocked'] { filter: grayscale(1); opacity: .65; }

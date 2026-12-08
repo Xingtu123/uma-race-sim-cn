@@ -251,6 +251,40 @@ input:focus, select:focus, input[type='text']:focus { outline: 2px solid #2563eb
 .skill-tooltip-model { padding-top: 5px; margin-top: 6px; border-top: 1px solid #455673; }
 
 .track-wrap { position: relative; }
+.track-phases {
+  position: absolute;
+  top: 1px;
+  display: flex;
+  height: 16px;
+  pointer-events: none;
+}
+.track-phase {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding-inline: 3px;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.track-phase > i {
+  position: relative;
+  flex: 1;
+  border-top: 1px solid currentColor;
+}
+.track-phase > i::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+}
+.track-phase > i:first-child::before { left: 0; transform: rotate(-135deg); }
+.track-phase > i:last-child::before { right: 0; transform: rotate(45deg); }
 .track-scale { position: relative; border-top: 1px solid #b4c0d1; }
 .track-scale-tick { position: absolute; top: 0; height: 5px; border-left: 1px solid #64748b; }
 .track-scale-label {
@@ -332,6 +366,13 @@ table.ablation .neg { color: var(--warn); }
 .track-shape-key--corner::before { inset-block-start: 2px; border-radius: 50% 50% 0 0; }
 .legend .track-skill-key { width: 4px; border-left: 2px dashed #2563eb; border-radius: 0; }
 .legend .track-skill-key--approx { border-left-color: #b45309; }
+.legend .stamina-marker-key, .stamina-marker { border-left: 2px dashed var(--warn); }
+.legend .stamina-marker-key { width: 4px; border-radius: 0; }
+.legend [data-stamina-event='exhaustion'], .stamina-marker[data-stamina-event='exhaustion'] {
+  border-left: 2px dotted var(--muted);
+}
+.stamina-marker { position: absolute; pointer-events: none; transform: translateX(-50%); }
+.chart-stamina-marker { top: 0; bottom: 0; }
 
 .disclaimer { color: var(--muted); font-size: 11px; margin-top: 20px; border-top: 1px solid var(--border); padding-top: 8px; }
 
@@ -345,6 +386,8 @@ table.ablation .neg { color: var(--warn); }
 .rank-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0; }
 .rank-filters label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .rank-filters select { width: auto; }
+.rank-filters button[aria-pressed] { padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); cursor: pointer; }
+.rank-filters button[aria-pressed="true"] { border-color: #67977c; background: #e5f0e6; color: #17372c; }
 .ranking-table th, .ranking-table td { white-space: nowrap; }
 .activation-position { min-width: 175px; max-width: 250px; margin-top: 4px; margin-left: auto; text-align: left; }
 .activation-position-controls { display: grid; grid-template-columns: minmax(75px, 1fr) minmax(78px, 1fr); gap: 4px; margin-top: 4px; }

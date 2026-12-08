@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Activation, Course } from '@uma-race-sim/engine';
 import { activationRegions, courseCornerNumber, realStraights } from '@uma-race-sim/engine';
+import { StaminaLegend, staminaMarkers, type StaminaEvents } from './StaminaLegend';
 
-interface Props {
+interface Props extends StaminaEvents {
   course: Course;
   tall?: boolean;
   activations: readonly Activation[];
   spurtStartMeter: number | null;
   spurtStartSec: number | null;
-  exhaustedAtMeter: number | null;
   /** 技能编号基准(= 消融表的行序,即 runner.skills 顺序):标记序号按技能而非按发动次数 */
   skillOrder: readonly string[];
   /** 两图联动悬停:App 持有的全局悬停距离(null = 无);onHover 上报本图鼠标位置 */
@@ -125,7 +125,7 @@ function layoutDistanceTicks(course: Course, width: number) {
 /** 赛道条:弯道/坡度/阶段分界/技能发动点/体力归零点。
  *  画布用 margin/width 精确锚定到曲线图绘图区(.u-under)的实时 DOM 几何——
  *  浏览器缩放/窗口变化下两图逐像素对齐;悬停经 App 中转实现两图联动。 */
-export function TrackBar({ course, tall = false, activations, spurtStartMeter, spurtStartSec, exhaustedAtMeter, skillOrder, hoverMeter, onHover, align, describePoint }: Props): JSX.Element {
+export function TrackBar({ course, tall = false, activations, spurtStartMeter, spurtStartSec, exhaustedAtMeter, staminaConservationAtMeter, skillOrder, hoverMeter, onHover, align, describePoint }: Props): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -141,6 +141,13 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
   const trackW = Math.max(1, plot?.width ?? width - 28);
   const padL = plot?.left ?? 14;
   const trackExtension = tall ? 28 : 0;
+  const { midStart, lateStart } = course.phaseBounds;
+  const phases = [
+    { label: '序盘', start: 0, end: midStart },
+    { label: '中盘', start: midStart, end: lateStart },
+    { label: '终盘', start: lateStart, end: course.distance },
+  ];
+  const staminaEvents = staminaMarkers({ exhaustedAtMeter, staminaConservationAtMeter });
   const { markers, height } = useMemo(
     () => layoutSkillMarkers(activations, skillOrder, course.distance, trackW, H + trackExtension),
     [activations, skillOrder, course.distance, trackW, trackExtension],
@@ -182,7 +189,7 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
     const ro = new ResizeObserver(update);
     ro.observe(plotEl);
     return () => ro.disconnect();
-  }, [width, activations, course, exhaustedAtMeter, align]);
+  }, [width, activations, course, align]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -283,25 +290,14 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
     }
 
     // 阶段分界
-    const b = course.phaseBounds;
-    const phases: Array<[number, number, string]> = [
-      [0, b.midStart, '序盘'],
-      [b.midStart, b.lateStart, '中盘'],
-      [b.lateStart, b.finalStart, '终盘'],
-      [b.finalStart, D, '最终盘'],
-    ];
     ctx.strokeStyle = '#2a3448';
+    ctx.lineWidth = 2;
     ctx.setLineDash([3, 3]);
-    for (const [s, e] of phases) {
-      if (s > 0) {
-        ctx.beginPath();
-        ctx.moveTo(px(s), 8);
-        ctx.lineTo(px(s), 87 + trackExtension);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#8794ab';
-      const label = phases.find(p => p[0] === s)?.[2];
-      if (label !== undefined) ctx.fillText(label, (px(s) + px(e)) / 2 - 8, 12);
+    for (const meter of [midStart, lateStart]) {
+      ctx.beginPath();
+      ctx.moveTo(px(meter), 19);
+      ctx.lineTo(px(meter), 87 + trackExtension);
+      ctx.stroke();
     }
     ctx.setLineDash([]);
 
@@ -321,19 +317,6 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
       ctx.lineTo(x + 5, 17);
       ctx.lineTo(x, 24);
       ctx.fill();
-    }
-
-    // 体力归零点
-    if (exhaustedAtMeter !== null) {
-      ctx.strokeStyle = '#dc2626';
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(px(exhaustedAtMeter), 16);
-      ctx.lineTo(px(exhaustedAtMeter), 89 + trackExtension);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillText('体力归零', px(exhaustedAtMeter) - 18, 97 + trackExtension);
     }
 
     // 虚线锚定实际发动米数，重叠的名称分行摆放。
@@ -367,7 +350,7 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
       const corner = cornerIndex < 0 ? undefined : course.corners[cornerIndex];
       const slope = course.slopes.find(s => m >= s.start && m <= s.end);
       const onStraight = !corner && straights.some(s => m >= s[0] && m <= s[1]);
-      const phase = m >= b.finalStart ? '最终盘' : m >= b.lateStart ? '终盘' : m >= b.midStart ? '中盘' : '序盘';
+      const phase = m >= lateStart ? '终盘' : m >= midStart ? '中盘' : '序盘';
       const parts = [`${Math.round(m)}m · ${phase}`];
       if (spurtStartMeter !== null) {
         if (Math.abs(m - spurtStartMeter) < D / 200) parts.push(`末脚起点 ${spurtStartMeter.toFixed(1)} m`);
@@ -411,7 +394,7 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
       canvas.removeEventListener('mousemove', onMove);
       canvas.removeEventListener('mouseleave', onLeave);
     };
-  }, [width, trackW, padL, height, trackExtension, markers, course, activations, spurtStartMeter, exhaustedAtMeter, hoverMeter]);
+  }, [width, trackW, padL, height, trackExtension, markers, course, activations, spurtStartMeter, hoverMeter, midStart, lateStart]);
 
   // 两图联动:曲线图悬停 → 赛道条同样显示该距离的提示(本图鼠标悬停已在 onMove 内处理)
   useEffect(() => {
@@ -425,6 +408,19 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
   return (
     <div className="track-wrap" ref={wrapRef}>
       <canvas ref={canvasRef} style={{ display: 'block' }} />
+      <div className="track-phases" role="list" aria-label="比赛阶段" style={{ left: padL, width: trackW }}>
+        {phases.map(({ label, start, end }) => (
+          <div key={label} className="track-phase" role="listitem"
+            aria-label={`${label} ${DISTANCE_FORMAT.format(start)} 至 ${DISTANCE_FORMAT.format(end)} 米`}
+            style={{ width: `${(end - start) / course.distance * 100}%` }}>
+            <i aria-hidden="true" /><span>{label}</span><i aria-hidden="true" />
+          </div>
+        ))}
+      </div>
+      {staminaEvents.map(({ kind, meter }) => (
+        <div key={kind} className="stamina-marker" data-stamina-event={kind} aria-hidden="true"
+          style={{ left: padL + meter / course.distance * trackW, top: 16, height: 73 + trackExtension }} />
+      ))}
       {markers.length > 0 && (
         <div className="track-skill-markers" role="list" aria-label="技能发动位置">
           {markers.map(({ activation, label, width, left, top }, i) => (
@@ -477,7 +473,7 @@ export function TrackBar({ course, tall = false, activations, spurtStartMeter, s
         {markers.some(marker => marker.activation.precision === 'approx') && (
           <span><i className="k track-skill-key track-skill-key--approx" />近似规则发动</span>
         )}
-        <span><i className="k" style={{ background: '#dc2626' }} />体力归零</span>
+        <StaminaLegend markers={staminaEvents} />
       </div>
     </div>
   );

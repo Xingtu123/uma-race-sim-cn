@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SimResult } from '@uma-race-sim/engine';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
+import { StaminaLegend, staminaMarkers } from './StaminaLegend';
 
 interface Props {
   distance: number;
@@ -72,7 +73,9 @@ function makeTooltipPlugin(
 
 /** 速度 + 剩余体力 双轴曲线(横轴=距离),悬浮显示具体数值;悬停与赛道条双向联动 */
 export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Props): JSX.Element {
-  const { x, t, v, hp, maxHp } = result;
+  const { x, t, v, hp, maxHp, exhaustedAtMeter, staminaConservationAtMeter } = result;
+  const markers = useMemo(() => staminaMarkers({ exhaustedAtMeter, staminaConservationAtMeter }),
+    [exhaustedAtMeter, staminaConservationAtMeter]);
   const hpPct = useMemo(() => hp.map(value => value / maxHp * 100), [hp, maxHp]);
   const elRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -104,6 +107,18 @@ export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Pro
       title: '速度 / 剩余体力',
       cursor: { drag: { x: false, y: false } },
       plugins: [makeTooltipPlugin(() => tip, () => hoverCb.current, t, v)],
+      hooks: {
+        ready: [u => {
+          for (const { kind, meter } of markers) {
+            const marker = document.createElement('div');
+            marker.className = 'stamina-marker chart-stamina-marker';
+            marker.dataset.staminaEvent = kind;
+            marker.setAttribute('aria-hidden', 'true');
+            marker.style.left = `${u.valToPos(meter, 'x')}px`;
+            u.over.appendChild(marker);
+          }
+        }],
+      },
       series: [
         { label: '距离 m' },
         {
@@ -160,7 +175,7 @@ export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Pro
       u.destroy();
       if (tip.parentElement === el) el.removeChild(tip);
     };
-  }, [width, distance, x, t, v, hpPct]);
+  }, [width, distance, x, t, v, hpPct, markers]);
 
   // 两图联动:赛道条悬停 → 曲线图光标移到对应距离(setCursor 吸附最近数据点并触发 tooltip)
   useEffect(() => {
@@ -174,6 +189,7 @@ export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Pro
     <div className="chart-wrap" role="region" aria-label="速度和剩余体力" ref={wrapRef}>
       <div ref={elRef} />
       <div className="chart-tooltip" ref={tipRef} />
+      {markers.length > 0 && <div className="legend"><StaminaLegend markers={markers} /></div>}
     </div>
   );
 }

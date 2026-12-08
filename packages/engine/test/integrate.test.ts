@@ -38,11 +38,36 @@ describe('无技能帧积分(解包公式,占位赛道)', () => {
   });
 });
 
-describe('体力耗尽 → 温存', () => {
+describe('耐力温存估算与体力耗尽', () => {
   // 高速度(大消耗)+ 极低耐力,保证耗尽:hp = 0.8×0.89×200+2400 ≈ 2542 < 全程消耗
   const weak = makeRunner({ stats: { speed: 2400, stamina: 200, power: 1700, guts: 1200, wisdom: 1800 } });
 
-  test('记录体力归零点且完赛更慢;耗尽后速度受温存线约束', () => {
+  test('耐力温存候选点在中盘且早于体力归零', () => {
+    const result = simulate(C, weak);
+    expect(result.staminaConservationAtMeter).not.toBeNull();
+    const meter = result.staminaConservationAtMeter!;
+    expect(meter).toBeGreaterThanOrEqual(C.distance * 10 / 24);
+    expect(meter).toBeLessThan(Math.min(C.distance * 15 / 24, C.phaseBounds.lateStart));
+    expect(result.hp[result.x.indexOf(meter)]).toBeGreaterThan(0);
+    expect(meter).toBeLessThan(result.exhaustedAtMeter!);
+    expect(simulate(C, freshRunner()).staminaConservationAtMeter).toBeNull();
+  });
+
+  test('中盘判定前的回复可消除耐力温存标记', () => {
+    const heal = {
+      ...speedSkill('heal-before-conservation', 0, 0),
+      effects: [{ type: 'heal' as const, value: 0.5 }],
+      durationSec: null,
+      condition: { kind: 'phase', phase: 1 } as const,
+    };
+    const runner = { ...weak, stats: { ...weak.stats, stamina: 650 } };
+    expect(simulate(C, runner).staminaConservationAtMeter).not.toBeNull();
+    const result = simulate(C, { ...runner, skills: [heal] });
+    expect(result.activations[0]!.atMeter).toBeLessThan(C.distance * 10 / 24);
+    expect(result.staminaConservationAtMeter).toBeNull();
+  });
+
+  test('记录体力归零点且完赛更慢，耗尽后速度受最低速度线约束', () => {
     const drained = simulate(C, weak);
     const rich = simulate(C, freshRunner());
     expect(drained.exhaustedAtMeter).not.toBeNull();

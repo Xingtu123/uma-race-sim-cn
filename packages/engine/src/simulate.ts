@@ -43,6 +43,11 @@ import { gutsDrainModifier, maxHpOf, staminaDrainPerSecond } from './stamina';
 import type { Activation, Course, FiredSkill, RunnerConfig, SimOptions, SimResult, SkillConfig, Slope } from './types';
 
 const MAX_SECONDS = 600;
+const CONSERVATION_CHECK_SEC = 2;
+const CONSERVATION_HP_MARGIN = 1.04;
+const SPURT_HP_FINISH_BUFFER_M = 60;
+// 凯歌与 Do Ya 的两栏是同一固有的备选效果，按原始槽位优先级判定。
+const ALTERNATIVE_UNIQUE_IDS = new Set(['100681', '900681', '110201', '910201']);
 
 /** 当前位置所在的坡道段 */
 export function slopeAt(course: Course, x: number): Slope | null {
@@ -84,7 +89,7 @@ function solveSpurtPlan(
 
   // 体力足以全程末脚:从终盘分界开始
   const maxDist = course.distance - late;
-  const sFull = (maxDist - 60) / spurtV;
+  const sFull = (maxDist - SPURT_HP_FINISH_BUFFER_M) / spurtV;
   if (ctx.hp >= drainAt(spurtV) * sFull) return { startMeter: late, targetSpeed: spurtV };
 
   // 否则解最优(最早完赛)的冲刺起点
@@ -121,6 +126,16 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   // 开局按 counterValue('green') 一次性展开成普通 effects,后续发动/效果/消融流程完全复用
   const greenCount = counterValue('green', { course, runner, baseId: '', fired: [] });
   runner = { ...runner, skills: expandScaleByGreen(runner.skills, greenCount) };
+  const firingSkills = [...runner.skills];
+  const alternativeKeys = new Map<string, string>();
+  for (const id of ALTERNATIVE_UNIQUE_IDS) {
+    const first = firingSkills.findIndex(skill => skill.id === `${id}-b1`);
+    const second = firingSkills.findIndex(skill => skill.id === `${id}-b2`);
+    if (first < 0 || second < 0) continue;
+    alternativeKeys.set(firingSkills[first]!.id, id);
+    alternativeKeys.set(firingSkills[second]!.id, id);
+    if (second < first) [firingSkills[second], firingSkills[first]] = [firingSkills[first]!, firingSkills[second]!];
+  }
   const ignoreExhaustion = opts.ignoreExhaustion === true;
   const positionOverrides = opts.positionOverrides;
   const regionsById = new Map(runner.skills.map(skill => [skill.id, activationRegions(skill.condition, course)]));
@@ -153,6 +168,10 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   const distScale = course.distance / 1000;
   const late = course.phaseBounds.lateStart;
   const eff = effectiveStatsOf(runner, course, inert);
+  const conservationStart = course.distance * 10 / 24;
+  const conservationEnd = Math.min(course.distance * 15 / 24, late);
+  const fullSpurtHp = Math.max(0, course.distance - late - SPURT_HP_FINISH_BUFFER_M) / spurtV *
+    staminaDrainPerSecond(spurtV, baseV, course, { statusCoef: 1, ground, gutsModifier: gutsMod, phase: 2 });
 
   // 序盘 PDM(取位放缓):仅非逃马,0~int(d/24);发动目标/即时速度技能时提前解除(614tools)
   const pdmApplies = runner.tactic !== 'nige' && runner.tactic !== 'oonige';
@@ -205,6 +224,8 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   let spurtStartSec: number | null = null;
   let startDash = true;
   let exhaustedAtMeter: number | null = null;
+  let staminaConservationAtMeter: number | null = null;
+  let nextConservationCheckSec = 0;
   const buffs: Buff[] = [];
   const activations: Activation[] = [];
   /** 一次性技能的已发动标记(冷却缺失或 ≥ 一场最长冷却 500s) */
@@ -268,6 +289,17 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   while (x < course.distance && t < MAX_SECONDS) {
     const phase = phaseAt(course, x);
     const p2 = strategyPhase(phase);
+
+    // 取实跑轨迹首次满足体力门槛的位置。智力随机判定与多马位置调整未参与这一估算。
+    if (!ignoreExhaustion && !tempering && hp > 0 && staminaConservationAtMeter === null &&
+        x >= conservationStart && x < conservationEnd && t + 1e-9 >= nextConservationCheckSec) {
+      nextConservationCheckSec = t + CONSERVATION_CHECK_SEC;
+      const currentSpeed = v + fsExtra;
+      const midHp = (late - x) / currentSpeed * staminaDrainPerSecond(currentSpeed, baseV, course, {
+        statusCoef: 1, ground, gutsModifier: gutsMod, phase: 1,
+      });
+      if (hp < (midHp + fullSpurtHp) * CONSERVATION_HP_MARGIN) staminaConservationAtMeter = x;
+    }
 
     if (phase >= 2 && spurtPlan === null) {
       spurtPlan = solveSpurtPlan(course, runner, { pos: x, hp }, inert);
@@ -359,14 +391,15 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
 
     // ---- 技能发动 ----
     const frame: FrameState = { t, x, phase, isSpurt: spurtOn };
-    for (const s of runner.skills) {
+    for (const s of firingSkills) {
       if (s.precision === 'unsupported') continue;
       const idx = fireIdx.get(s.id) ?? 0;
       if (s.conditionalPosition && idx >= (opts.conditionalActivationLimits?.get(s.id) ?? 1)) continue;
       // 常时被动(绿技能)已并入起跑属性(effstats passiveBonusOf),不走发动通道
       if (s.effects.length > 0 && s.effects.every(e => e.type === 'passive')) continue;
       const once = s.cooldownSec === null || s.cooldownSec === undefined;
-      if (once ? activated.has(s.id) : (readyAt.get(s.id) ?? 0) > t) continue;
+      const activationKey = alternativeKeys.get(s.id) ?? s.id;
+      if (once ? activated.has(activationKey) : (readyAt.get(activationKey) ?? 0) > t) continue;
       // 位置采样(消融):强制首次发动位置——未到指定位置前压制规则发动,到达即发动(跳过区段/动态判定)
       if (missedManual.has(s.id)) continue;
       const manualM = manualPositions.get(s.id);
@@ -387,8 +420,8 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
         // 强制位置也尊重发动前提:前提未满足时继续等待(否则消融会凭空发动)
         if (manualM === undefined && !prereqOk(s)) continue;
         overrideFired.add(s.id);
-        if (once) activated.add(s.id);
-        else readyAt.set(s.id, t + s.cooldownSec * distScale);
+        if (once) activated.add(activationKey);
+        else readyAt.set(activationKey, t + s.cooldownSec * distScale);
         activations.push({ skillId: s.id, name: s.name, atSec: t, atMeter: x, precision: s.precision });
         fireIdx.set(s.id, idx + 1);
         noteFired(s, frame);
@@ -401,8 +434,8 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
       if (!dynamicSatisfied(s.condition, frame)) continue;
       // 发动前提(已发动技能数/回复数/需先发动的技能):不满足则本帧不发动,后续帧继续尝试
       if (!prereqOk(s)) continue;
-      if (once) activated.add(s.id);
-      else readyAt.set(s.id, t + s.cooldownSec * distScale);
+      if (once) activated.add(activationKey);
+      else readyAt.set(activationKey, t + s.cooldownSec * distScale);
       activations.push({ skillId: s.id, name: s.name, atSec: t, atMeter: x, precision: s.precision });
       fireIdx.set(s.id, idx + 1);
       noteFired(s, frame);
@@ -433,6 +466,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     maxHp,
     activations,
     exhaustedAtMeter,
+    staminaConservationAtMeter,
     ...(competitionStart !== undefined && competitionEnd !== undefined ? {
       runawayCompetition: {
         startMeter: competitionStart.meter,

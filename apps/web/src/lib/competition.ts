@@ -3,6 +3,7 @@ import supportData from '../../../../data/support-roster.json';
 import wikiLinks from '../../../../data/competition-wiki-links.json';
 import hanshinMileBanner from '../assets/hanshin-mile-tw.png';
 import hanshinSprintBanner from '../assets/hanshin-sprint-tw.png';
+import kyotoLohBanner from '../assets/kyoto-loh-jp.png';
 import { findCharacter, findInheritedUnique, type CharacterCard } from './characters';
 
 export const COMPETITION_HREF = '#/tools/competition';
@@ -30,6 +31,7 @@ export interface Competition {
 }
 
 const hanshinMileNotice = 'https://uma.komoejoy.com/news/detail?id=6fcd1467fcca432bb313c91656704097';
+const kyotoLohNotice = 'https://uma.komoejoy.com/news/detail?id=c7c3a0d863864a61a8dff31113f7fe0d';
 
 export const COMPETITIONS: readonly Competition[] = [{
   id: 'cn-hanshin-1400',
@@ -64,6 +66,23 @@ export const COMPETITIONS: readonly Competition[] = [{
     alt: '樱花赏参考横幅 · 冠軍集會 MILE · 阪神草地 1600 米',
     sourceUrl: hanshinMileNotice,
     sourceLabel: '繁中服往期官方横幅',
+  },
+}, {
+  id: 'cn-kyoto-3200-loh',
+  name: '天皇赏（春） · 京都草地 3200 米',
+  courseId: 'c10811',
+  format: 'loh',
+  layout: '外圈',
+  entrants: 3,
+  scenario: 'uaf',
+  environment: { groundCondition: 0, weather: 1, season: 1 },
+  environmentSource: kyotoLohNotice,
+  environmentSourceLabel: '繁中服同赛道 LOH 往期公告',
+  banner: {
+    image: kyotoLohBanner,
+    alt: '天皇赏（春）日服往期横幅 · 京都草地 3200 米 LOH',
+    sourceUrl: 'https://umamusume.jp/news/detail?id=1895',
+    sourceLabel: '日服往期官方横幅',
   },
 }];
 
@@ -100,6 +119,7 @@ export interface CompetitionEntrant {
   characterId?: string;
   tactic: CompetitionTactic;
   supportIds: (string | null)[];
+  supportAlternatives: string[][];
   inheritanceIds: (string | null)[];
 }
 
@@ -126,6 +146,49 @@ export function validSupportDeck(ids: readonly unknown[], characterId?: string):
     owners.add(card.ownerId);
     return card.id;
   });
+}
+
+export function validSupportAlternatives(slots: readonly unknown[], supportIds: readonly (string | null)[], characterId?: string): string[][] {
+  return Array.from({ length: DECK_SIZE }, (_, slot) => {
+    const ids: unknown = slots[slot];
+    if (!Array.isArray(ids)) return [];
+    return [...new Set(ids.flatMap((id: unknown) => {
+      const card = typeof id === 'string' ? SUPPORT_BY_ID.get(id) : undefined;
+      return card === undefined || card.id === supportIds[slot] || supportOwnerConflict(card.ownerId, characterId)
+        ? [] : [card.id];
+    }))];
+  });
+}
+
+export function selectMainSupport(entrant: CompetitionEntrant, slot: number, id: string | null): CompetitionEntrant {
+  if (id === entrant.supportIds[slot]) return entrant;
+  if (id !== null) {
+    const card = SUPPORT_BY_ID.get(id);
+    if (card === undefined || supportConflict(card, entrant, slot) !== undefined) return entrant;
+  }
+  const previous = entrant.supportIds[slot];
+  return {
+    ...entrant,
+    supportIds: entrant.supportIds.map((value, at) => at === slot ? id : value),
+    supportAlternatives: entrant.supportAlternatives.map((ids, at) =>
+      at === slot && id !== null && ids.includes(id)
+        ? [...ids.filter(value => value !== id), ...(previous == null ? [] : [previous])]
+        : ids),
+  };
+}
+
+export function firstAvailableSupport(entrant: CompetitionEntrant, slot: number): SupportCard | undefined {
+  for (const id of entrant.supportAlternatives[slot] ?? []) {
+    const card = SUPPORT_BY_ID.get(id);
+    if (card !== undefined && supportConflict(card, entrant, slot) === undefined) return card;
+  }
+  return undefined;
+}
+
+export function removeMainSupport(entrant: CompetitionEntrant, slot: number): CompetitionEntrant {
+  const next = firstAvailableSupport(entrant, slot);
+  const cleared = selectMainSupport(entrant, slot, null);
+  return next === undefined ? cleared : selectMainSupport(cleared, slot, next.id);
 }
 
 export function validInheritanceSlots(ids: readonly unknown[]): (string | null)[] {
@@ -199,10 +262,12 @@ export function readCompetitionLineup(competition: Competition): CompetitionEntr
     const value: unknown = Array.isArray(saved) ? saved[index] : undefined;
     const row = value !== null && typeof value === 'object' ? value as Partial<CompetitionEntrant> : {};
     const characterId = typeof row.characterId === 'string' ? findCharacter(row.characterId)?.id : undefined;
+    const supportIds = validSupportDeck(Array.isArray(row.supportIds) ? row.supportIds : [], characterId);
     return {
       characterId,
       tactic: isTactic(row.tactic) ? row.tactic : 'senko',
-      supportIds: validSupportDeck(Array.isArray(row.supportIds) ? row.supportIds : [], characterId),
+      supportIds,
+      supportAlternatives: validSupportAlternatives(Array.isArray(row.supportAlternatives) ? row.supportAlternatives : [], supportIds, characterId),
       inheritanceIds: validInheritanceSlots(Array.isArray(row.inheritanceIds) ? row.inheritanceIds : []),
     };
   });
