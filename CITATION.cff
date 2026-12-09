@@ -1,11 +1,11 @@
 cff-version: 1.2.0
-message: "如果您在研究或创作中使用了本项目,请按以下格式引用。"
+message: "使用本衍生版时，请按此文件引用。上游项目由 mioX-9527 创建，见 references。"
 type: software
-title: "uma-race-sim: 赛马娘(国服)赛道模拟器"
+title: "uma-race-sim-cn：赛马娘（国服）赛道模拟器衍生版"
 abstract: "开源的赛马娘(国服)网页版赛道模拟工具:技能发动位置、速度与体力曲线、每技能马身收益消融分析。"
 authors:
-  - alias: mioX-9527
-    website: "https://github.com/mioX-9527"
+  - alias: Xingtu123
+    website: "https://github.com/Xingtu123"
 version: 0.1.0
 date-released: "2026-10-25"
 license: GPL-3.0-or-later
@@ -13,3 +13,12 @@ repository-code: "https://github.com/Xingtu123/uma-race-sim-cn"
 keywords:
   - umamusume
   - race-simulator
+references:
+  - type: software
+    title: "uma-race-sim: 赛马娘(国服)赛道模拟器"
+    authors:
+      - alias: mioX-9527
+        website: "https://github.com/mioX-9527"
+    repository-code: "https://github.com/mioX-9527/uma-race-sim"
+    version: 0.1.0
+    license: GPL-3.0-or-later

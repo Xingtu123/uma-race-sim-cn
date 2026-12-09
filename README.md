@@ -18,7 +18,7 @@
 
 本工具采用单马模型。「全部技能」中，缺少可靠发动分布的临场技能标为「最速发动」，按首个合法位置的参考收益参与排序和每 Pt 计算。区段随机技能使用加权平均，固定取位技能按规则位置计算。「终盘加速」按终盘后 1 秒的情景收益排序，同时展示终盘起点、终盘后 3 秒与有效发动窗口。试算表仍可查看均匀位置情景和手动指定位置。详细口径见 [计算公式](./docs/formulas.md) 和 [修改记录](./CHANGELOG.md)。
 
-本仓库基于 [mioX-9527/uma-race-sim](https://github.com/mioX-9527/uma-race-sim) 开发，保留上游提交历史及许可证说明。
+本仓库由 Xingtu123 开发和维护，基于 mioX-9527 创建的 [uma-race-sim](https://github.com/mioX-9527/uma-race-sim)，保留上游提交历史及许可证说明。
 
 ## 状态
 
@@ -109,12 +109,12 @@ docs               最终方案 / formulas(公式与来源) / parity-log(对拍�
 
 ## 引用
 
-如果本项目对你的研究或创作有帮助,欢迎引用;仓库首页 "Cite this repository" 按钮给出同样内容(见 [CITATION.cff](./CITATION.cff)):
+使用本衍生版时，可以用仓库首页的「Cite this repository」按钮获取引用信息，也可以复制下面的 BibTeX。上游原项目的引用信息见 [mioX-9527 的 CITATION.cff](https://github.com/mioX-9527/uma-race-sim/blob/main/CITATION.cff)。
 
 ```bibtex
-@software{mioX9527_uma_race_sim_2026,
-  author  = {mioX-9527},
-  title   = {uma-race-sim: 赛马娘(国服)赛道模拟器},
+@software{xingtu123_uma_race_sim_cn_2026,
+  author  = {Xingtu123},
+  title   = {uma-race-sim-cn：赛马娘（国服）赛道模拟器衍生版},
   year    = {2026},
   version = {v0.1.0},
   url     = {https://github.com/Xingtu123/uma-race-sim-cn},
