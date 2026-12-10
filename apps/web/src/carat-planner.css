@@ -1,0 +1,106 @@
+.carat-page {
+  --carat-ink: #17372c;
+  --carat-muted: #53695e;
+  --carat-border: #dce5db;
+  --carat-accent: #205e46;
+  width: min(1200px, calc(100% - 40px));
+  margin: 24px auto 56px;
+  color: var(--carat-ink);
+}
+
+.carat-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: clamp(20px, 4vw, 39px);
+  border-radius: 18px;
+  color: #fffdf3;
+  background: linear-gradient(113deg, #153e30, #286349);
+}
+
+.carat-hero h1 { margin: 4px 0 8px; font-size: clamp(28px, 4.8vw, 47px); letter-spacing: -.04em; }
+.carat-hero p { margin: 0; color: #e0ecdd; }
+.carat-hero p:first-child { font-size: .84rem; letter-spacing: .08em; color: #f4d89b; }
+.carat-page button { cursor: pointer; border: 1px solid var(--carat-border); border-radius: 8px; padding: 7px 11px; background: #fff; color: var(--carat-accent); font: inherit; }
+.carat-page button:hover { background: #edf5ee; }
+.carat-hero button { flex: 0 0 auto; border-color: #bed7c6; }
+.carat-layout { display: grid; grid-template-columns: minmax(236px, 278px) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+.carat-settings, .carat-targets { display: grid; gap: 11px; min-width: 0; }
+.carat-settings > section, .carat-banner, .carat-assumptions { background: #fff; border: 1px solid var(--carat-border); border-radius: 13px; }
+.carat-settings > section { padding: 12px; }
+.carat-page h2 { margin: 0 0 8px; font-size: 1.08rem; }
+.carat-targets-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.carat-targets-head h2 { margin: 0; font-size: 1.25rem; }
+.carat-fields { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: end; }
+.carat-fields label { display: grid; gap: 3px; font-size: .81rem; color: var(--carat-muted); min-width: 0; }
+.carat-fields input, .carat-fields select {
+  width: auto; max-width: 100%; min-width: 0; font: inherit; font-size: .9rem; padding: 6px 8px; min-height: 32px;
+  color: var(--carat-ink); background: #fff; border: 1px solid var(--carat-border); border-radius: 6px;
+}
+.carat-fields input[type="number"] { width: 92px; }
+.carat-settings section > .carat-fields label { flex: 1 1 100px; }
+.carat-settings section > .carat-fields label:has(input[type="datetime-local"]) { flex-basis: 100%; }
+.carat-settings section > .carat-fields input { width: 100%; }
+.carat-fields label.carat-check { display: flex; align-items: center; gap: 4px; }
+.carat-fields input[type="checkbox"] { margin: 0; min-height: 1em; }
+.carat-note, .carat-assumptions p { font-size: .81rem; color: var(--carat-muted); margin: 7px 0; line-height: 1.5; }
+.carat-page a { color: var(--carat-accent); }
+.carat-links { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: .82rem; }
+.carat-assumptions { padding: 9px 12px; font-size: .85rem; }
+.carat-page summary { cursor: pointer; }
+.carat-reward { border-top: 1px solid #edf0ec; padding: 6px 0; font-size: .8rem; }
+.carat-reward summary { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.carat-reward summary > span:first-child { overflow-wrap: anywhere; }
+.carat-reward summary > span:first-child::before { content: '›'; margin-right: 4px; color: var(--carat-accent); }
+.carat-reward[open] summary > span:first-child::before { content: '⌄'; }
+.carat-reward summary > span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.carat-reward small { color: var(--carat-muted); }
+.carat-reward .carat-fields { margin: 7px 0; }
+.carat-banner { overflow: hidden; }
+.carat-banner-heading { display: flex; align-items: center; gap: 11px; min-height: 94px; padding: 10px 12px; background: #f3f7f0; }
+.carat-banner-heading h3 { margin: 2px 0 1px; font-size: clamp(1rem, 2vw, 1.25rem); }
+.carat-banner-heading p, .carat-meta { margin: 0; font-size: .78rem; color: var(--carat-muted); }
+.carat-meta b { padding: 2px 5px; margin-left: 4px; border-radius: 3px; color: #75450c; background: #faeccb; font-weight: 600; }
+.carat-art { flex: 0 0 auto; display: flex; align-items: center; }
+.carat-art img { display: block; height: 67px; width: 50px; object-fit: contain; border-radius: 5px; }
+.carat-art--character img { width: 52px; }
+.carat-art img + img { margin-left: -7px; }
+.carat-art > span { display: grid; place-items: center; width: 44px; height: 48px; border-radius: 9px; background: #e1ece3; color: #456d58; font-size: 1.35rem; }
+.carat-window { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px 6px; margin-left: auto; color: var(--carat-muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.carat-balances { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
+.carat-balances th, .carat-balances td { padding: 8px 9px; border-bottom: 1px solid #edf0ec; white-space: nowrap; }
+.carat-balances th { font-size: .79rem; font-weight: 500; color: var(--carat-muted); }
+.carat-balances th:first-child { text-align: left; padding-left: 12px; }
+.carat-balances td:last-child, .carat-balances th:last-child { padding-right: 12px; }
+.carat-balances tr:last-child td { font-weight: 700; }
+.carat-shortfall { color: #a82e25; font-weight: 700; }
+.carat-banner > .carat-shortfall { margin: 0 12px 8px; font-size: .85rem; }
+.carat-spend { padding: 10px 12px; }
+.carat-offset { color: var(--carat-muted); padding-bottom: 6px; }
+.carat-banner-details { border-top: 1px solid #edf0ec; padding: 8px 12px; font-size: .82rem; }
+.carat-banner-details .carat-fields { margin: 8px 0 0; }
+.carat-ledger { margin: 8px 0; padding: 0; list-style: none; }
+.carat-ledger li { display: flex; justify-content: space-between; gap: 6px; padding: 5px 0; border-top: 1px solid #edf0ec; }
+.carat-ledger li > span:last-child { text-align: right; }
+.carat-ledger small { color: var(--carat-muted); }
+.carat-page .carat-text-button { margin: 4px 0 0 4px; color: #a82e25; }
+
+@media (max-width: 760px) {
+  .carat-page { width: calc(100% - 22px); margin-top: 14px; }
+  .carat-layout { grid-template-columns: minmax(0, 1fr); }
+  .carat-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .carat-window { flex-direction: column; align-items: flex-end; }
+}
+
+@media (max-width: 450px) {
+  .carat-settings { grid-template-columns: minmax(0, 1fr); }
+  .carat-balances th, .carat-balances td { padding: 7px 4px; font-size: .72rem; }
+  .carat-balances th:first-child { padding-left: 6px; }
+  .carat-balances th:last-child, .carat-balances td:last-child { padding-right: 6px; }
+  .carat-hero { padding: 14px; }
+  .carat-hero p { font-size: .85rem; }
+  .carat-banner-heading { gap: 6px; padding: 8px; }
+  .carat-art img { height: 48px; width: 36px; }
+  .carat-meta, .carat-window { font-size: .69rem; }
+}

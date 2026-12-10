@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { simulate } from '../src/simulate';
-import { lastSpurtSpeedOf, minSpeedOf, phaseTargetSpeed } from '../src/speed';
+import { baseAccelOf, baseSpeedOf, lastSpurtSpeedOf, minSpeedOf, phaseTargetSpeed } from '../src/speed';
+import { DT, GATE_SPEED } from '../src/constants';
 import { freshRunner, makeRunner, speedSkill, TOKYO_TURF_2400 as C } from './fixtures';
 
 describe('无技能帧积分(解包公式,占位赛道)', () => {
@@ -23,8 +24,19 @@ describe('无技能帧积分(解包公式,占位赛道)', () => {
   });
 
   test('出闸:24 m/s² 加速至基准 85%', () => {
-    const idx = Math.round(0.67 / (1 / 30));
-    expect(res.v[idx]!).toBeGreaterThanOrEqual(16.6);
+    const runner = freshRunner();
+    expect(res.v[1]).toBeCloseTo(GATE_SPEED + (24 + baseAccelOf(C, runner, 0, false)) * DT, 10);
+    const threshold = 0.85 * baseSpeedOf(C);
+    const exit = res.v.findIndex(speed => speed >= threshold);
+    expect(res.v[exit]).toBeCloseTo(threshold, 10);
+    expect(res.v[exit + 1]).toBeCloseTo(minSpeedOf(C, runner), 10);
+
+    const skill = speedSkill('start-acceleration', 0, 3, {
+      condition: { kind: 'raceStart' },
+      effects: [{ type: 'acceleration', value: 0.2 }],
+    });
+    const boosted = simulate(C, freshRunner([skill]));
+    expect(boosted.v[2]! - res.v[2]!).toBeCloseTo(0.2 * DT, 10);
   });
 
   test('末脚速度高于终盘目标,终盘目标高于中盘(先行)', () => {

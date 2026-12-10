@@ -1,31 +1,65 @@
-import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import type { AblationReport, ConditionalRates } from '@uma-race-sim/analysis';
-import type { Course } from '@uma-race-sim/engine';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import type { AblationReport, AblationRow, ConditionalRates } from '@uma-race-sim/analysis';
+import { isPositiveRecovery, type Course, type SimResult } from '@uma-race-sim/engine';
 import { ActivationPosition } from './ActivationPosition';
 import { SkillBadge } from './SkillBadge';
 import { SKILLS, describeCondition, describeEffects, describePrereq, describeRestriction, describeUndetermined, precisionDetail, precisionLabel, skillsForIds } from '../lib/sim';
 import { baseSkillId, skillBranches, type CharacterGoldSkill } from '../lib/characters';
+import type { TrialSkillStep } from '../lib/trialSkillGroups';
 
 const signed = (v: number, digits: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(digits)}`;
 
 /** 每技能马身收益(leave-one-out 消融);区段随机类技能显示联合抽样期望,可展开逐位置明细 */
 interface Props {
   report: AblationReport;
+  soloRows: ReadonlyMap<string, AblationRow>;
+  groupSteps: ReadonlyMap<string, TrialSkillStep>;
   course: Course;
+  trajectory: Pick<SimResult, 'x' | 't'>;
   manualPositions: ReadonlyMap<string, number>;
+  chosenPositions: ReadonlyMap<string, number>;
+  skillOrder: readonly string[];
+  disabledSkillIds: readonly string[];
+  onSkillToggle: (id: string) => void;
   characterGold?: readonly CharacterGoldSkill[];
   conditionalRates?: ConditionalRates;
   onEvolutionSelect?: (goldId: string, routeId: string) => boolean;
   onPositionChange: (id: string, meter: number | undefined) => void;
 }
 
-export function AblationTable({ report, course, manualPositions, characterGold, conditionalRates, onEvolutionSelect, onPositionChange }: Props): JSX.Element {
-  const order = report.rows; // 与赛道条编号一致
+export function AblationTable({
+  report, soloRows, groupSteps, course, trajectory, manualPositions, chosenPositions, skillOrder, disabledSkillIds, onSkillToggle,
+  characterGold, conditionalRates, onEvolutionSelect, onPositionChange,
+}: Props): JSX.Element {
+  const order = report.rows;
+  const rowById = new Map(order.map(row => [row.skillId, row]));
   const [sort, setSort] = useState<'ascending' | 'descending' | 'none'>('none');
-  const rows = sort === 'none' ? order : [...order].sort((a, b) => {
-    const difference = (a.expectedBody ?? a.deltaBody) - (b.expectedBody ?? b.deltaBody);
-    return sort === 'ascending' ? difference : -difference;
-  });
+  const blocks = new Map<number | string, string[]>();
+  for (const id of skillOrder) {
+    const key = groupSteps.get(id)?.group ?? id;
+    const block = blocks.get(key);
+    if (block === undefined) blocks.set(key, [id]);
+    else block.push(id);
+  }
+  const sortedBlocks = [...blocks.values()];
+  for (const block of sortedBlocks) {
+    block.sort((a, b) => (groupSteps.get(a)?.index ?? 0) - (groupSteps.get(b)?.index ?? 0));
+  }
+  if (sort !== 'none') {
+    const blockScore = (ids: string[]): number | undefined => {
+      const row = rowById.get(ids[0]!);
+      if (row === undefined) return undefined;
+      return ids.length > 1 ? ids.reduce((sum, id) => sum + (groupSteps.get(id)?.body ?? 0), 0)
+        : row.expectedBody ?? row.deltaBody;
+    };
+    sortedBlocks.sort((a, b) => {
+      const left = blockScore(a);
+      const right = blockScore(b);
+      if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined);
+      return sort === 'ascending' ? left - right : right - left;
+    });
+  }
+  const rowIds = sortedBlocks.flat();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [evolutionMenu, setEvolutionMenu] = useState<string>();
   const [evolutionError, setEvolutionError] = useState(false);
@@ -46,29 +80,31 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
     observer.observe(scroller);
     return () => observer.disconnect();
   }, []);
-  // 合计行的期望口径字段在无随机位置技能时缺省,这里统一兜底 0(该分支本身不会渲染)
-  const sumExpBody = report.sumExpectedBody ?? 0;
-  const sumExpSec = report.sumExpectedSec ?? 0;
-  const totalExpSec = report.totalExpectedSec ?? 0;
+  const totalIsAverage = report.totalExpectedBody !== undefined;
+  const keepsRecovery = order.some(row => {
+    const skill = SKILLS.find(entry => entry.id === row.skillId);
+    return row.applicable && skill !== undefined && skill.precision !== 'unsupported' && skill.effects.some(isPositiveRecovery);
+  });
+  const labelTime = (seconds: number): string => `${seconds.toFixed(3)} 秒`;
   const conditionalReference = conditionalRates === undefined &&
     skillsForIds(order.map(row => row.skillId)).some(skill => skill.conditionalPosition);
 
   return (
     <div className="ablation-content">
       <p className="note">
-        输入米数或从下拉菜单选择，可指定首次发动位置。其余可抽样的技能仍在各自区间内抽样，所有技能在同一场模拟中计算。
+        同色技能按加速、速度的顺序逐项加算。第一项显示单独开启该效果的收益，后续显示再加一项的收益。对照时保留已选技能的发动前提。
       </p>
       <div ref={scrollRef} className="table-scroll ablation-scroll" role="region" aria-label="每技能收益明细" tabIndex={0}>
       <table ref={tableRef} className="ablation">
         <thead>
           <tr>
             <th>#</th>
-            <th>技能</th>
+            <th className="left">技能</th>
             <th className="left">发动条件 / 效果</th>
             <th>参考发动位置</th>
             <th scope="col" aria-sort={sort}>
               <span className="ablation-sort">
-                马身收益
+                当前收益（马身）
                 <span className="ablation-sort-buttons">
                   <button type="button" aria-label="马身收益升序" aria-pressed={sort === 'ascending'}
                     title={sort === 'ascending' ? '恢复添加顺序' : '从低到高排序'}
@@ -82,14 +118,46 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
           </tr>
         </thead>
         <tbody>
-          {rows.map(r => {
-            const skill = SKILLS.find(s => s.id === r.skillId);
-            const idx = order.findIndex(o => o.skillId === r.skillId) + 1;
+          {rowIds.map(id => {
+            const r = rowById.get(id);
+            const skill = SKILLS.find(s => s.id === id);
+            const idx = skillOrder.indexOf(id) + 1;
+            const disabled = disabledSkillIds.includes(id);
+            const toggle = skill === undefined ? null : (
+              <button type="button" className="skill-action ablation-skill-toggle"
+                aria-label={`${disabled ? '恢复' : '关闭'} ${skill.name}`}
+                onClick={() => onSkillToggle(id)}>{disabled ? '恢复' : '关闭'}</button>
+            );
+            if (disabled && skill !== undefined) {
+              const meter = chosenPositions.get(id);
+              return (
+                <Fragment key={id}>
+                  <tr className="ablation-skill-disabled">
+                    <td>{idx}</td>
+                    <td className="left">
+                      <div className="ablation-skill-cell">
+                        <div>{toggle}</div>
+                        <div><SkillBadge skill={skill} /></div>
+                      </div>
+                    </td>
+                    <td className="left">
+                      <div>{describeCondition(skill.condition)}</div>
+                      <div className="meta">{describeEffects(skill)}</div>
+                    </td>
+                    <td>{meter === undefined ? '已关闭' : `已关闭 · 保留 ${meter} m`}</td>
+                    <td>—</td>
+                  </tr>
+                </Fragment>
+              );
+            }
+            if (r === undefined) return null;
+            const step = groupSteps.get(id);
+            const solo = soloRows.get(id);
             const sampled = r.positionSamples !== undefined && r.positionSamples.length > 0;
             const multi = r.firingSamples !== undefined && r.firingSamples.length > 1;
             const open = expanded === r.skillId;
             const openFiring = expanded === `${r.skillId}#f`;
-            const body = r.expectedBody ?? r.deltaBody;
+            const body = step?.body ?? r.expectedBody ?? r.deltaBody;
             const firingSum = multi ? r.firingSamples!.reduce((a, f) => a + f.deltaBody, 0) : 0;
             const isPassiveRaceStart =
               skill !== undefined && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') && skill.condition.kind === 'raceStart';
@@ -102,81 +170,87 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
             const firstBranch = order.find(row => baseSkillId(row.skillId) === baseId)?.skillId === r.skillId;
             return (
               <Fragment key={r.skillId}>
-                <tr className={r.applicable ? undefined : 'row-off'}>
+                <tr className={!r.applicable ? 'row-off' : step === undefined ? undefined : 'ablation-linked-row'}
+                  style={step === undefined ? undefined : { '--skill-group-hue': step.group * 137 + 203 } as CSSProperties}>
                   <td>{idx}</td>
-                  <td>
-                    {onEvolutionSelect !== undefined && gold !== undefined && firstBranch && (
-                      <span className="evolution-controls">
-                        <button type="button" className="skill-action" aria-expanded={evolutionMenu === r.skillId}
-                          aria-label={`${r.name} 选择进化`}
-                          onClick={() => { setEvolutionMenu(evolutionMenu === r.skillId ? undefined : r.skillId); setEvolutionError(false); }}>
-                          {baseId === gold.id ? '进化' : '改进化'}
-                        </button>
-                        {evolutionMenu === r.skillId && (
-                          <span className="evolution-routes">
-                            {[gold.id, ...gold.evolutions].filter(id => id !== baseId).map(id => {
-                              const variants = skillsForIds(skillBranches(id));
-                              const route = variants[0];
-                              if (route === undefined) return null;
-                              const name = route.name.replace(/\([12]\)$/, '');
-                              return (
-                                <SkillBadge key={id} skill={route} variants={variants}
-                                  name={id === gold.id ? `还原 ${name}` : name} onActivate={() => {
-                                  if (onEvolutionSelect(gold.id, id)) setEvolutionMenu(undefined);
-                                  else setEvolutionError(true);
-                                }} />
-                              );
-                            })}
-                            {evolutionError && <span role="status" className="meta">请先腾出技能栏空间</span>}
+                  <td className="left">
+                    <div className="ablation-skill-cell">
+                      <div>{toggle}</div>
+                      <div>
+                        {skill === undefined ? r.name : <SkillBadge skill={skill} />}
+                        {onEvolutionSelect !== undefined && gold !== undefined && firstBranch && (
+                          <span className="evolution-controls">
+                            <button type="button" className="skill-action" aria-expanded={evolutionMenu === r.skillId}
+                              aria-label={`${r.name} 选择进化`}
+                              onClick={() => { setEvolutionMenu(evolutionMenu === r.skillId ? undefined : r.skillId); setEvolutionError(false); }}>
+                              {baseId === gold.id ? '进化' : '改进化'}
+                            </button>
+                            {evolutionMenu === r.skillId && (
+                              <span className="evolution-routes">
+                                {[gold.id, ...gold.evolutions].filter(id => id !== baseId).map(id => {
+                                  const variants = skillsForIds(skillBranches(id));
+                                  const route = variants[0];
+                                  if (route === undefined) return null;
+                                  const name = route.name.replace(/\([12]\)$/, '');
+                                  return (
+                                    <SkillBadge key={id} skill={route} variants={variants}
+                                      name={id === gold.id ? `还原 ${name}` : name} onActivate={() => {
+                                      if (onEvolutionSelect(gold.id, id)) setEvolutionMenu(undefined);
+                                      else setEvolutionError(true);
+                                    }} />
+                                  );
+                                })}
+                                {evolutionError && <span role="status" className="meta">请先腾出技能栏空间</span>}
+                              </span>
+                            )}
                           </span>
                         )}
-                      </span>
-                    )}
-                    {skill === undefined ? r.name : <SkillBadge skill={skill} />}
-                    {skill !== undefined && (
-                      <span className={`badge ${manualMeter === undefined ? skill.precision : 'cn'}`} title={precisionDetail(skill)}>
-                        {manualMeter === undefined ? precisionLabel(skill) : '指定位置'}
-                      </span>
-                    )}
-                    {!r.applicable && (cond !== '' ? (
-                      <span
-                        className="badge cond"
-                        title={`临场条件:${cond} —— 由开赛时的实际情况决定(闸位/人气/抽选/赛事等级),赛道与跑法确定不了,不能保证 100% 发动 ⇒ 默认不计收益`}
-                      >
-                        临场条件
-                      </span>
-                    ) : (
-                      <span className="badge off" title={need === '' ? '当前赛道/环境不满足装配限制' : `需:${need}`}>
-                        不生效
-                      </span>
-                    ))}
-                    {skill !== undefined && skill.prereq !== undefined && (
-                      <span className="badge pre" title={`前提:${describePrereq(skill)}`}>前提</span>
-                    )}
-                    {r.dependentIds !== undefined && (
-                      <span
-                        className="badge dep"
-                        title={`从牌组删掉它会连带失去:${r.dependentIds.map(id => SKILLS.find(x => x.id === id)?.name ?? id).join('、')}`}
-                      >
-                        被依赖 {r.dependentIds.length}
-                      </span>
-                    )}
-                    {r.carryOverSpeed !== undefined && (
-                      <span
-                        className="badge carry"
-                        title={
-                          `进入末脚(最终冲刺)时起步速度被抬高 +${r.carryOverSpeed.toFixed(2)} m/s`
-                          + (r.carryOverLeftSec === undefined
-                            ? ''
-                            : r.carryOverLeftSec >= 0
-                              ? `(技能还在生效,剩 ${r.carryOverLeftSec.toFixed(1)}s)`
-                              : `(技能已在进入末脚前 ${(-r.carryOverLeftSec).toFixed(1)}s 结束,残余部分按阶段减速度衰减后剩下的)`)
-                          + '。这段速度会被带进终盘加速段:加速段不用从原速重新爬,技能结束后也不用"还回去" —— 即「存速」'
-                        }
-                      >
-                        存速 +{r.carryOverSpeed.toFixed(2)}
-                      </span>
-                    )}
+                        {skill !== undefined && (
+                          <span className={`badge ${manualMeter === undefined ? skill.precision : 'cn'}`} title={precisionDetail(skill)}>
+                            {manualMeter === undefined ? precisionLabel(skill) : '指定位置'}
+                          </span>
+                        )}
+                        {!r.applicable && (cond !== '' ? (
+                          <span
+                            className="badge cond"
+                            title={`临场条件:${cond} —— 由开赛时的实际情况决定(闸位/人气/抽选/赛事等级),赛道与跑法确定不了,不能保证 100% 发动 ⇒ 默认不计收益`}
+                          >
+                            临场条件
+                          </span>
+                        ) : (
+                          <span className="badge off" title={need === '' ? '当前赛道/环境不满足装配限制' : `需:${need}`}>
+                            不生效
+                          </span>
+                        ))}
+                        {skill !== undefined && skill.prereq !== undefined && (
+                          <span className="badge pre" title={`前提:${describePrereq(skill)}`}>前提</span>
+                        )}
+                        {r.dependentIds !== undefined && (
+                          <span
+                            className="badge dep"
+                            title={`从牌组删掉它会连带失去:${r.dependentIds.map(id => SKILLS.find(x => x.id === id)?.name ?? id).join('、')}`}
+                          >
+                            被依赖 {r.dependentIds.length}
+                          </span>
+                        )}
+                        {r.carryOverSpeed !== undefined && (
+                          <span
+                            className="badge carry"
+                            title={
+                              `进入末脚(最终冲刺)时起步速度被抬高 +${r.carryOverSpeed.toFixed(2)} m/s`
+                              + (r.carryOverLeftSec === undefined
+                                ? ''
+                                : r.carryOverLeftSec >= 0
+                                  ? `(技能还在生效,剩 ${r.carryOverLeftSec.toFixed(1)}s)`
+                                  : `(技能已在进入末脚前 ${(-r.carryOverLeftSec).toFixed(1)}s 结束,残余部分按阶段减速度衰减后剩下的)`)
+                              + '。这段速度会被带进终盘加速段:加速段不用从原速重新爬,技能结束后也不用"还回去" —— 即「存速」'
+                            }
+                          >
+                            存速 +{r.carryOverSpeed.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </td>
                   <td className="left">
                     {skill !== undefined ? (
@@ -192,7 +266,7 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                     {!r.applicable
                       ? cond !== ''
                         ? <span title={`临场条件:${cond}(默认不计收益)`}>需临场条件</span>
-                        : <span title={need === '' ? '' : `需:${need}`}>不生效</span>
+                        : <span>不生效{need !== '' && <span className="meta"> · 需{need}</span>}</span>
                       : isPassiveRaceStart
                         ? '常时'
                         : r.activatedAtMeter === null
@@ -206,6 +280,7 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                       <ActivationPosition
                         course={course}
                         skill={skill}
+                        trajectory={trajectory}
                         meter={manualMeter}
                         onChange={meter => onPositionChange(r.skillId, meter)}
                       />
@@ -214,6 +289,11 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                   <td className={!r.applicable ? '' : body > 0 ? 'pos' : 'neg'}>
                     {!r.applicable ? (
                       <span className="meta" title={cond !== '' ? `临场条件:${cond} —— 不能保证 100% 发动,按 0 计` : undefined}>—</span>
+                    ) : step !== undefined ? (
+                      <>
+                        <span>{signed(body, 2)}</span>
+                        <div className="meta">{step.index === 0 ? '组内单带' : '加入后增加'}{step.averaged ? '（平均）' : ''}</div>
+                      </>
                     ) : r.expectedBody !== undefined ? (
                       <>
                         {sampled ? <button
@@ -222,8 +302,8 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                           onClick={() => setExpanded(open ? null : r.skillId)}
                           title="在候选区间取多个发动位置，点击展开逐位置收益"
                         >
-                          {signed(body, 2)}（平均{open ? '▲' : '▼'}）
-                        </button> : <span>{signed(body, 2)}（联动平均）</span>}
+                          {signed(body, 2)} {open ? '▲' : '▼'}
+                        </button> : <span>{signed(body, 2)}</span>}
                         <div className="meta">
                           区间 {signed(r.bodyRange![0], 2)} ~ {signed(r.bodyRange![1], 2)}
                         </div>
@@ -245,9 +325,15 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                         {signed(r.deltaBody, 2)}{skill?.conditionalPosition && conditionalRates === undefined ? '（临场参考）' : ''}
                       </span>
                     )}
+                    {r.applicable && step === undefined && solo !== undefined && (
+                      <div className="meta">
+                        单带 {signed(solo.expectedBody ?? solo.deltaBody, 2)}
+                        {!solo.activated && solo.expectedBody === undefined && skill?.prereq !== undefined ? '（未发动）' : ''}
+                      </div>
+                    )}
                   </td>
                 </tr>
-                {multi && openFiring && (
+                {step === undefined && multi && openFiring && (
                   <tr className="sample-row">
                     <td colSpan={5}>
                       <div className="meta" style={{ padding: '2px 8px' }}>
@@ -264,7 +350,7 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
                     </td>
                   </tr>
                 )}
-                {sampled && open && (
+                {step === undefined && sampled && open && (
                   <tr className="sample-row">
                     <td colSpan={5}>
                       <div className="meta" style={{ padding: '2px 8px' }}>
@@ -282,40 +368,27 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
               </Fragment>
             );
           })}
-          {rows.length === 0 && (
+          {rowIds.length === 0 && (
             <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)' }}>左侧搜索并点选技能后显示收益</td></tr>
           )}
         </tbody>
-        {rows.length > 0 && (
+        {rowIds.length > 0 && (
           <tfoot>
-            {report.mcDraws !== undefined && report.totalExpectedBody !== undefined ? (
-              <>
-                <tr>
-                  <td colSpan={4}>Σ 单项平均收益（模拟 {report.mcDraws} 组）</td>
-                  <td>
-                    {signed(sumExpBody, 2)} 马身({signed(sumExpSec, 3)}s)
-                  </td>
-                </tr>
-                <tr>
-                  <td colSpan={4}>整套技能平均收益</td>
-                  <td>
-                    {signed(report.totalExpectedBody, 2)} 马身({signed(totalExpSec, 3)}s
-                    )
-                  </td>
-                </tr>
-              </>
-            ) : (
-              <>
-                <tr>
-                  <td colSpan={4}>Σ 单项收益</td>
-                  <td>{signed(report.sumDeltaBody ?? 0, 2)} 马身({signed(report.sumDeltaSec, 3)}s)</td>
-                </tr>
-                <tr>
-                  <td colSpan={4}>{conditionalReference ? '参考总收益' : '总收益'}（无技能 − 全技能）</td>
-                  <td>{signed(report.totalDeltaBody, 2)} 马身({signed(report.totalDeltaSec, 3)}s)</td>
-                </tr>
-              </>
-            )}
+            <tr>
+              <td colSpan={4} className="left">
+                <strong>{totalIsAverage ? '整套技能平均收益' : conditionalReference ? '整套技能参考收益' : '整套技能收益'}</strong>
+                <div className="meta">
+                  {keepsRecovery ? '只保留正向回复及发动记录' : '不带技能'} → 当前启用的整套技能
+                </div>
+                <div className="meta">
+                  {totalIsAverage ? '参考轨迹的完赛时间' : '完赛时间'}{' '}
+                  {labelTime(report.fullTimeSec + report.totalDeltaSec)} → {labelTime(report.fullTimeSec)}
+                </div>
+              </td>
+              <td>{signed(report.totalExpectedBody ?? report.totalDeltaBody, 2)} 马身
+                <div className="meta">{signed(report.totalExpectedSec ?? report.totalDeltaSec, 3)} 秒</div>
+              </td>
+            </tr>
           </tfoot>
         )}
       </table>
@@ -325,7 +398,6 @@ export function AblationTable({ report, course, manualPositions, characterGold, 
         绿底「存速 +x」= 进入末脚那一帧该项速度加成仍在生效:它把起步速度抬高了 x,终盘加速段(约 10s)因此缩短,
         所以同样数值越靠近末脚起点收益越大;在末脚起点之后才发动、又在爬到原上限前结束的技能,加速段会把它吃掉(收益≈0)。
         标「被依赖」的技能，从牌组里删掉会连带失去依赖它的技能。
-        Σ单项 ≠ 总收益属正常:技能间存在交互。
         手动指定位置时，仍须满足当时的末脚状态和技能前提。带冷却技能的后续发动按原规则判定。
         「平均」来自多组模拟。时机取决于临场事件的技能采用均匀位置情景，默认假设发动一次。该情景值供试算参考。图中发动标记和「逐次」使用参考轨迹。
         固定位置技能也会随其他技能的发动位置产生联动区间。赛道条显示一条参考轨迹。

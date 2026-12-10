@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { ComponentType } from 'react';
 import { App } from './App';
 import { BatchRace } from './BatchRace';
+import { CaratPlanner } from './CaratPlanner';
 import { CompetitionPreview } from './CompetitionPreview';
 import { COMPETITION_HREF } from './lib/competition';
 import './toolbox.css';
@@ -30,6 +31,10 @@ const tools: readonly Tool[] = [raceSimulator, competitionPreview, {
   href: '#/tools/batch-race', title: '批量多位马娘比赛模拟',
   description: '在同一赛道下对照多套马娘配置的完赛用时与体力。',
   Component: BatchRace,
+}, {
+  href: '#/tools/carat-planner', title: '萝卜计算器',
+  description: '按国服卡池规划抽卡，查看活动收入、抽卡花费与剩余萝卜。',
+  Component: CaratPlanner,
 }];
 
 function subscribeToHash(notify: () => void): () => void {

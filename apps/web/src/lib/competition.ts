@@ -4,7 +4,8 @@ import wikiLinks from '../../../../data/competition-wiki-links.json';
 import hanshinMileBanner from '../assets/hanshin-mile-tw.png';
 import hanshinSprintBanner from '../assets/hanshin-sprint-tw.png';
 import kyotoLohBanner from '../assets/kyoto-loh-jp.png';
-import { findCharacter, findInheritedUnique, type CharacterCard } from './characters';
+import { findCharacter, findInheritedUnique, INHERITED_UNIQUES, type CharacterCard } from './characters';
+import { readPedigree, type PedigreeChoices } from './pedigree';
 
 export const COMPETITION_HREF = '#/tools/competition';
 export const COMPETITION_TACTICS = ['nige', 'senko', 'sashi', 'oikomi'] as const;
@@ -121,6 +122,7 @@ export interface CompetitionEntrant {
   supportIds: (string | null)[];
   supportAlternatives: string[][];
   inheritanceIds: (string | null)[];
+  pedigree?: PedigreeChoices;
 }
 
 // 卡面编号的前四位与协助卡资料的角色编号使用同一套 ID。
@@ -201,6 +203,14 @@ export function validInheritanceSlots(ids: readonly unknown[]): (string | null)[
   });
 }
 
+export function inheritanceSlotsForPedigree(cards: readonly (string | null)[], current: readonly (string | null)[]) {
+  return validInheritanceSlots(cards.map((card, slot) => {
+    if (card === null) return null;
+    const existing = findInheritedUnique(current[slot] ?? null);
+    return existing?.card.id === card ? existing.id : INHERITED_UNIQUES.find(skill => skill.card.id === card)?.id;
+  }));
+}
+
 const LARC_WITH_SKILLS = new Map([
   ['1007', '201701'], ['1014', '200461'], ['1025', '200751'],
   ['1049', '202031'], ['1067', '200451'], ['1070', '201103'],
@@ -263,12 +273,14 @@ export function readCompetitionLineup(competition: Competition): CompetitionEntr
     const row = value !== null && typeof value === 'object' ? value as Partial<CompetitionEntrant> : {};
     const characterId = typeof row.characterId === 'string' ? findCharacter(row.characterId)?.id : undefined;
     const supportIds = validSupportDeck(Array.isArray(row.supportIds) ? row.supportIds : [], characterId);
+    const pedigree = readPedigree(row.pedigree);
     return {
       characterId,
       tactic: isTactic(row.tactic) ? row.tactic : 'senko',
       supportIds,
       supportAlternatives: validSupportAlternatives(Array.isArray(row.supportAlternatives) ? row.supportAlternatives : [], supportIds, characterId),
       inheritanceIds: validInheritanceSlots(Array.isArray(row.inheritanceIds) ? row.inheritanceIds : []),
+      ...(Object.keys(pedigree).length > 0 ? { pedigree } : {}),
     };
   });
 }

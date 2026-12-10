@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findInheritedUnique, searchInheritedUniques } from '../lib/characters';
 import { MAIN_INHERITANCE_COUNT } from '../lib/competition';
 import { SkillBadge } from './SkillBadge';
 
-export function CompetitionInheritance({ selected, onChange, onReset }: {
+export function CompetitionInheritance({ selected, onChange, onReset, deckReset, pedigree }: {
   selected: readonly (string | null)[];
   onChange: (slot: number, id: string | null) => void;
   onReset: () => void;
+  deckReset: ReactNode;
+  pedigree?: ReactNode;
 }): JSX.Element {
   const [activeSlot, setActiveSlot] = useState<number>();
   const [query, setQuery] = useState('');
@@ -33,8 +35,11 @@ export function CompetitionInheritance({ selected, onChange, onReset }: {
     <section className="competition-inheritance" aria-label="继承固有">
       <div className="competition-inheritance-heading">
         <h3>继承固有</h3>
-        <button type="button" className="skill-action" disabled={selected.every(id => id === null)}
-          onClick={() => { onReset(); close(); }}>重置固有</button>
+        <div className="competition-deck-actions">
+          {deckReset}
+          <button type="button" className="skill-action" disabled={selected.every(id => id === null)}
+            onClick={() => { onReset(); close(); }}>重置固有</button>
+        </div>
       </div>
       {groups.map(({ label, start, ids }) => (
         <fieldset key={label}>
@@ -60,6 +65,7 @@ export function CompetitionInheritance({ selected, onChange, onReset }: {
                 </div>
               );
             })}
+            {start === MAIN_INHERITANCE_COUNT && pedigree}
           </div>
         </fieldset>
       ))}

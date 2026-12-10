@@ -26,7 +26,7 @@ import {
 } from './conditions';
 import { effectiveStatsOf, passiveBonusOf } from './effstats';
 import { phaseAt } from './phase';
-import { baseIdOf, counterValue, prereqSatisfied } from './prereq';
+import { baseIdOf, prereqSatisfied, startingGreenSkills } from './prereq';
 import { baseAccelOf, baseSpeedOf, lastSpurtSpeedOf, minSpeedOf, phaseTargetSpeed } from './speed';
 import {
   accelerationBonus,
@@ -123,10 +123,15 @@ function solveSpurtPlan(
  */
 export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions = {}): SimResult {
   // 绿技能发动数分档(小林历奇固有等):绿技能均在起跑时生效,数量整场恒定,
-  // 开局按 counterValue('green') 一次性展开成普通 effects,后续发动/效果/消融流程完全复用
-  const greenCount = counterValue('green', { course, runner, baseId: '', fired: [] });
-  runner = { ...runner, skills: expandScaleByGreen(runner.skills, greenCount) };
-  const firingSkills = [...runner.skills];
+  const startingGreens = startingGreenSkills(runner, course);
+  runner = { ...runner, skills: expandScaleByGreen(runner.skills, startingGreens.length) };
+  // 同一帧先记录无前提技能，避免手动指定位置时受到选技顺序影响。
+  const firingSkills = [
+    ...runner.skills.filter(skill => skill.prereq === undefined),
+    ...runner.skills.filter(skill => skill.prereq !== undefined),
+  ].filter(skill => skill.precision !== 'unsupported' &&
+    !(skill.effects.length > 0 && skill.effects.every(effect => effect.type === 'passive')) &&
+    (skill.restriction === undefined || restrictionSatisfied(skill.restriction, runner, course)));
   const alternativeKeys = new Map<string, string>();
   for (const id of ALTERNATIVE_UNIQUE_IDS) {
     const first = firingSkills.findIndex(skill => skill.id === `${id}-b1`);
@@ -148,7 +153,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   for (const skill of runner.skills) {
     const meter = opts.manualPositions?.get(skill.id);
     if (meter === undefined) continue;
-    if (meter < course.distance && manualActivationRegions(skill.condition, course).some(region => inRegion(region, meter))) {
+    if (meter < course.distance && manualActivationRegions(skill, course).some(region => inRegion(region, meter))) {
       manualPositions.set(skill.id, meter);
     }
   }
@@ -168,6 +173,10 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   const distScale = course.distance / 1000;
   const late = course.phaseBounds.lateStart;
   const eff = effectiveStatsOf(runner, course, inert);
+  // 有效属性和适性在同一次模拟中固定，阶段基础值只计算一次。
+  const phaseSpeeds = ([0, 1, 2] as const).map(phase => phaseTargetSpeed(course, runner, phase, inert));
+  const flatAcceleration = ([0, 1, 2] as const).map(phase => baseAccelOf(course, runner, phase, false, inert));
+  const uphillAcceleration = ([0, 1, 2] as const).map(phase => baseAccelOf(course, runner, phase, true, inert));
   const conservationStart = course.distance * 10 / 24;
   const conservationEnd = Math.min(course.distance * 15 / 24, late);
   const fullSpurtHp = Math.max(0, course.distance - late - SPURT_HP_FINISH_BUFFER_M) / spurtV *
@@ -202,7 +211,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   const fsOn =
     (runner.fullSpurtEnabled ?? true) &&
     runner.stats.speed + passiveBonusOf(runner, course, inert).speed >= FULL_SPURT_SPEED_GATE;
-  const fsRate = fsOn ? (FULL_SPURT_RATE * baseAccelOf(course, runner, 2, false, inert)) / Math.pow(distScale, 1.5) : 0;
+  const fsRate = fsOn ? (FULL_SPURT_RATE * flatAcceleration[2]!) / Math.pow(distScale, 1.5) : 0;
   let fsStarted = false;
   let fsExtra = 0;
 
@@ -223,6 +232,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   let spurtStartMeter: number | null = null;
   let spurtStartSec: number | null = null;
   let startDash = true;
+  const startDashExitSpeed = GATE_EXIT_RATIO * baseV;
   let exhaustedAtMeter: number | null = null;
   let staminaConservationAtMeter: number | null = null;
   let nextConservationCheckSec = 0;
@@ -231,7 +241,7 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
   /** 一次性技能的已发动标记(冷却缺失或 ≥ 一场最长冷却 500s) */
   const activated = new Set<string>();
   /** 已发动技能史(供 prereq 计数器:已发动数量 / 回复数量 / 某技能是否发动过) */
-  const fired: FiredSkill[] = [];
+  const fired: FiredSkill[] = startingGreens.map(skill => ({ skillId: skill.id, phase: 0, meter: 0, heal: false }));
   /** 带冷却技能的下次可发动时刻(秒,基准值已按 距离/1000 缩放) */
   const readyAt = new Map<string, number>();
   /** 位置采样:已按强制位置发动过的技能 */
@@ -327,9 +337,9 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
       target = plannedSpurtSpeed;
     } else if (p2 === 0) {
       // 序盘 PDM(取位放缓):出闸后前 int(d/24) m 目标压低(614tools sim1!AG2)
-      target = phaseTargetSpeed(course, runner, 0, inert) * (pdmActive ? PDM_SLOWDOWN_RATIO : 1);
+      target = phaseSpeeds[0]! * (pdmActive ? PDM_SLOWDOWN_RATIO : 1);
     } else {
-      target = phaseTargetSpeed(course, runner, phase, inert);
+      target = phaseSpeeds[p2]!;
     }
     target += targetSpeedBonus(buffs, t);
     if (competing) target += competitionSpeed;
@@ -347,22 +357,25 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     let accel: number;
     if (tempering) {
       accel = EXHAUST_DECEL;
-    } else if (v > target) {
+    } else if (!startDash && v > target) {
       accel = PHASE_DECEL[p2];
     } else {
       accel =
-        baseAccelOf(course, runner, phase, slope !== null && slope.gradient > 0, inert) +
+        (slope !== null && slope.gradient > 0 ? uphillAcceleration : flatAcceleration)[p2]! +
         accelerationBonus(buffs, t) +
         (ashiiroRemaining > 0 ? ashiiroBonus : 0);
     }
-    if (startDash) accel = Math.max(accel, GATE_ACCEL);
-
     // ---- 积分 ----
-    const dv = target - v;
-    if (dv > 0) v += Math.min(dv, accel * dt);
-    else if (dv < 0) v += Math.max(dv, accel * dt);
-    if (startDash && v >= GATE_EXIT_RATIO * baseV) startDash = false;
-    if (!startDash && v < minSpeed) v = minSpeed;
+    if (startDash) {
+      // 起步冲刺的额外加速度只推到基准速度的 85%，其余速度由后续模拟帧计算。
+      v = Math.min(startDashExitSpeed, v + (GATE_ACCEL + accel) * dt);
+      startDash = v < startDashExitSpeed;
+    } else {
+      const dv = target - v;
+      if (dv > 0) v += Math.min(dv, accel * dt);
+      else if (dv < 0) v += Math.max(dv, accel * dt);
+      if (v < minSpeed) v = minSpeed;
+    }
 
     const baseDrain = staminaDrainPerSecond(v, baseV, course, {
       statusCoef: 1,
@@ -392,11 +405,8 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
     // ---- 技能发动 ----
     const frame: FrameState = { t, x, phase, isSpurt: spurtOn };
     for (const s of firingSkills) {
-      if (s.precision === 'unsupported') continue;
       const idx = fireIdx.get(s.id) ?? 0;
       if (s.conditionalPosition && idx >= (opts.conditionalActivationLimits?.get(s.id) ?? 1)) continue;
-      // 常时被动(绿技能)已并入起跑属性(effstats passiveBonusOf),不走发动通道
-      if (s.effects.length > 0 && s.effects.every(e => e.type === 'passive')) continue;
       const once = s.cooldownSec === null || s.cooldownSec === undefined;
       const activationKey = alternativeKeys.get(s.id) ?? s.id;
       if (once ? activated.has(activationKey) : (readyAt.get(activationKey) ?? 0) > t) continue;
@@ -411,7 +421,6 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
         // 若到了那一帧还未满足前提，可以在区段内继续等，但不能越过区段继续等。
         if (sample !== undefined &&
             ((x > sample.end && previousX >= sample.meter) || !dynamicSatisfied(s.condition, frame))) continue;
-        if (s.restriction !== undefined && !restrictionSatisfied(s.restriction, runner, course)) continue;
         // 手动情景只在经过指定米数的这一帧尝试。采样仍可等到发动前提成立。
         if (manualM !== undefined && (!dynamicSatisfied(s.condition, frame) || !prereqOk(s))) {
           missedManual.add(s.id);
@@ -428,7 +437,6 @@ export function simulate(course: Course, runner: RunnerConfig, opts: SimOptions 
         applyFire(s, frame, inertFirings?.get(s.id)?.has(idx) === true);
         continue;
       }
-      if (s.restriction !== undefined && !restrictionSatisfied(s.restriction, runner, course)) continue;
       const hit = regionsById.get(s.id)!.some(r => inRegion(r, x));
       if (!hit) continue;
       if (!dynamicSatisfied(s.condition, frame)) continue;

@@ -8,7 +8,7 @@ import { SkillRanking } from './components/SkillRanking';
 import { TrackBar } from './components/TrackBar';
 import { MAX_SELECTED_SKILLS, buildRunner, findCourse, fmtSec, type UiConfig } from './lib/sim';
 import { useSkillTrial } from './lib/useSkillTrial';
-import { defaultSavedConfig, readSavedConfig, writeSavedConfig } from './lib/savedConfig';
+import { defaultSavedConfig, readSavedConfig, toggleTrialSkill, writeSavedConfig } from './lib/savedConfig';
 import type { HintLevel } from './lib/skillPoints';
 import { availableTactic, baseSkillId, findCharacter, skillBranches } from './lib/characters';
 
@@ -18,7 +18,7 @@ function signedBodies(value: number): string {
 
 export function App(): JSX.Element {
   const [savedConfig, setSavedConfig] = useState(readSavedConfig);
-  const { config, chosenPositions, hintLevels } = savedConfig;
+  const { config, chosenPositions, disabledSkillIds, hintLevels } = savedConfig;
   const [resetVersion, setResetVersion] = useState(0);
   useEffect(() => writeSavedConfig(savedConfig), [savedConfig]);
   /** 两图联动悬停:赛道条与曲线图共享的全局悬停距离(null = 无悬停) */
@@ -36,8 +36,8 @@ export function App(): JSX.Element {
     [stats, tactic, runawayCompetition, runawayAptitude, distanceAptitude, surfaceAptitude,
       motivation, groundCondition, weather, season, courseFix, healPlan],
   );
-  const { runner, skillOrder, manualPositions, result, report, describePoint } =
-    useSkillTrial(course, rankingRunner, skillIds, chosenPositions, config.conditionalRates);
+  const { runner, skillOrder, manualPositions, result, report, soloRows, groupSteps, calculating, describePoint } =
+    useSkillTrial(course, rankingRunner, skillIds, chosenPositions, disabledSkillIds, config.conditionalRates);
 
   const changeConfig = (next: UiConfig): void => {
     setSavedConfig(previous => ({
@@ -51,6 +51,7 @@ export function App(): JSX.Element {
         : next.skillIds !== previous.config.skillIds
           ? new Map([...previous.chosenPositions].filter(([id]) => next.skillIds.includes(id)))
           : previous.chosenPositions,
+      disabledSkillIds: previous.disabledSkillIds.filter(id => next.skillIds.includes(id)),
     }));
   };
 
@@ -183,7 +184,7 @@ export function App(): JSX.Element {
             )}
           </span>
         )}
-        {report !== null && (
+        {!calculating && report !== null && (
           <span className="item">
             {report.totalExpectedBody !== undefined ? '全技能平均收益'
               : runner.skills.some(skill => skill.conditionalPosition) ? '全技能参考收益' : '全技能总收益'} <b className={(report.totalExpectedBody ?? report.totalDeltaBody) >= 0 ? 'pos' : 'neg'}>
@@ -241,7 +242,7 @@ export function App(): JSX.Element {
 
           <section className="panel skill-gain-panel">
             <div className="skill-gain-heading">
-              <h2 title="对照保留技能发动和体力回复，只移除其他效果">每技能马身收益</h2>
+              <h2>每技能马身收益</h2>
               <div className="aptitude-gains" aria-label="适性 S 对比 A">
                 <span title="固定当前属性、技能及手动发动位置，只改场地适性，以 S 相对 A 节省的时间换算马身。">
                   场地 S（对比 A） <b className={aptCompare.surface >= 0 ? 'pos' : 'neg'}>
@@ -255,11 +256,17 @@ export function App(): JSX.Element {
                 </span>
               </div>
             </div>
+            {calculating && <p className="note" role="status">正在更新技能收益…</p>}
             {report !== null ? (
-              <AblationTable key={course.id} report={report} course={course} manualPositions={manualPositions}
+              <AblationTable key={course.id} report={report} course={course} trajectory={result} manualPositions={manualPositions}
+                soloRows={soloRows} groupSteps={groupSteps}
+                skillOrder={skillOrder} disabledSkillIds={disabledSkillIds} chosenPositions={chosenPositions}
+                onSkillToggle={id => setSavedConfig(current => ({
+                  ...current, disabledSkillIds: toggleTrialSkill(current.config.skillIds, current.disabledSkillIds, id),
+                }))}
                 characterGold={character?.gold} conditionalRates={config.conditionalRates}
                 onEvolutionSelect={selectEvolution} onPositionChange={changePosition} />
-            ) : (
+            ) : !calculating && (
               <p className="note">在左侧搜索并点选技能后,这里显示每个技能的发动位置与马身收益。</p>
             )}
           </section>

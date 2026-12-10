@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { simulate, type Course, type RunnerConfig } from '@uma-race-sim/engine';
 import { CharacterPicker } from './CharacterPicker';
 import { CompetitionInheritance } from './CompetitionInheritance';
+import { CompetitionPedigree } from './CompetitionPedigree';
 import { SkillBadge } from './SkillBadge';
 import { findCharacter, findInheritedUnique, skillBranches } from '../lib/characters';
 import {
   COMPETITION_TACTICS, SUPPORT_BY_ID, SUPPORT_CARDS, SUPPORT_TYPES, SUPPORT_TYPE_ORDER, competitionCharacterLink,
   deckGoldSkillIds, firstAvailableSupport, removeMainSupport, scenarioGoldSkillIds, selectMainSupport, supportConflict,
-  validSupportDeck, validSupportAlternatives, validInheritanceSlots,
+  validSupportDeck, validSupportAlternatives, validInheritanceSlots, inheritanceSlotsForPedigree,
   readCompetitionLineup, supportWikiLink, writeCompetitionLineup, type Competition, type CompetitionEntrant,
   type CompetitionTactic, type SupportCard, type SupportType,
 } from '../lib/competition';
@@ -282,6 +283,9 @@ export function CompetitionLineup({ competition, course, runners, active = true,
                                 update(index, current => removeMainSupport(current, slot));
                                 if (open) setEditing(undefined);
                               }}>×</button>
+                            <button type="button" className="competition-support-add-alternative skill-action" aria-expanded={alternativeOpen}
+                              aria-label={`为第 ${slot + 1} 卡位添加备选卡`} title="添加备选卡"
+                              onClick={event => openPicker(event.currentTarget, 'alternative')}>+</button>
                           </>
                         )}
                       </div>
@@ -303,17 +307,18 @@ export function CompetitionLineup({ competition, course, runners, active = true,
                           })}
                         </div>
                       )}
-                      {card !== undefined && (
-                        <button type="button" className="competition-support-add-alternative skill-action" aria-expanded={alternativeOpen}
-                          aria-label={`为第 ${slot + 1} 卡位添加备选卡`} title="添加备选卡"
-                          onClick={event => openPicker(event.currentTarget, 'alternative')}>+</button>
-                      )}
                     </div>
                   );
                 })}
               </div>
-              <div className="competition-deck-actions">
-                <button type="button" className="skill-action" disabled={entrant.supportIds.every(id => id === null)
+              <CompetitionInheritance selected={entrant.inheritanceIds}
+                pedigree={<CompetitionPedigree trainee={entrant.characterId} inherited={entrant.inheritanceIds}
+                  choices={entrant.pedigree ?? {}}
+                  portrait={id => gachaAvatars[`../assets/competition-avatars/${id}.webp`]}
+                  onConfirm={(pedigree, cards) => update(index, current => ({
+                    ...current, pedigree, inheritanceIds: inheritanceSlotsForPedigree(cards, current.inheritanceIds),
+                  }))} />}
+                deckReset={<button type="button" className="skill-action" disabled={entrant.supportIds.every(id => id === null)
                   && entrant.supportAlternatives.every(ids => ids.length === 0)}
                   onClick={() => {
                     update(index, current => ({
@@ -321,9 +326,7 @@ export function CompetitionLineup({ competition, course, runners, active = true,
                     }));
                     setEditing(current => current?.entrant === index ? undefined : current);
                     setDeckNotice(current => current?.entrant === index ? undefined : current);
-                  }}>重置配卡</button>
-              </div>
-              <CompetitionInheritance selected={entrant.inheritanceIds}
+                  }}>重置配卡</button>}
                 onReset={() => update(index, current => ({ ...current, inheritanceIds: validInheritanceSlots([]) }))}
                 onChange={(slot, id) => {
                   update(index, current => ({

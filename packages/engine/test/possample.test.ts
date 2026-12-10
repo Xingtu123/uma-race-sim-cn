@@ -28,7 +28,8 @@ describe('positionOverrides(消融位置采样地基)', () => {
     const runner = makeRunner({ stats: { speed: 2200, stamina: 1600, power: 1700, guts: 1200, wisdom: 1800 }, skills: [arc] });
     const res = simulate(nak, runner);
     const act = res.activations.filter(a => a.skillId === arc.id);
-    expect(act[0]!.atMeter).toBeCloseTo(100, 0); // 弯道1 入口 100m
+    const entry = res.x.findIndex(meter => meter >= 100); // 弯道1入口后的首个模拟帧
+    expect(act[0]!.atMeter).toBe(res.x[entry]);
   });
 
   test('一次性技能同样可强制', () => {
@@ -52,6 +53,21 @@ describe('sampleableSpans', () => {
 });
 
 describe('ablate 位置采样', () => {
+  test('领跑者可在开赛 5 秒后指定位置，纯计时技能仍按时间发动', () => {
+    const skill = skills.find(s => s.id === '201271')!;
+    const runner = makeRunner({ tactic: 'nige', skills: [skill] });
+    const manual = (meter: number) => simulate(nak, runner, { manualPositions: new Map([[skill.id, meter]]) });
+    const atSixHundred = manual(600).activations[0]!;
+    expect(atSixHundred.atMeter).toBeGreaterThanOrEqual(600);
+    expect(atSixHundred.atMeter).toBeLessThan(602);
+    expect(atSixHundred.atSec).toBeGreaterThan(5);
+    expect(manual(50).activations).toHaveLength(0);
+    const fixed = { ...skill, conditionalPosition: false };
+    const fixedRunner = { ...runner, skills: [fixed] };
+    expect(simulate(nak, fixedRunner, { manualPositions: new Map([[fixed.id, 600]]) }).activations)
+      .toEqual(simulate(nak, fixedRunner).activations);
+  });
+
   test('永不言弃在阪神草1400的933米边界与手动指定使用同一模拟帧', () => {
     const course = courses.find(c => c.id === 'c10902')!;
     const skill = skills.find(s => s.id === '202721')!;

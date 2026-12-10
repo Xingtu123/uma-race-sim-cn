@@ -1,4 +1,4 @@
-import type { ConditionBase, Course, PhaseId, SkillCondition } from './types';
+import type { ConditionBase, Course, PhaseId, SkillCondition, SkillConfig } from './types';
 
 /** 赛道上的可发动区间 [from, to](米);from === to 表示"越过 from 即触发"的点条件 */
 export type Region = readonly [number, number];
@@ -279,9 +279,10 @@ export function inRegion(r: Region, x: number): boolean {
 }
 
 /** 可手动指定位置的几何区段。末脚状态和技能前提仍由模拟逐帧判定。 */
-export function manualActivationRegions(cond: SkillCondition, course: Course): readonly Region[] {
-  if (cond.kind === 'elapsedSec') return [];
-  return activationRegions(cond, course)
+export function manualActivationRegions(skill: Pick<SkillConfig, 'condition' | 'conditionalPosition'>, course: Course): readonly Region[] {
+  const { condition, conditionalPosition } = skill;
+  if (condition.kind === 'elapsedSec' && (conditionalPosition !== true || condition.base !== 'start')) return [];
+  return activationRegions(condition, course)
     .map(([start, end]): Region => [Math.max(0, start), Math.min(end, course.distance)])
     .filter(([start, end]) => end > start);
 }

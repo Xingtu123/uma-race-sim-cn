@@ -1,4 +1,4 @@
-import { simulate } from '@uma-race-sim/engine';
+import { BODY_LENGTH_METERS, simulate } from '@uma-race-sim/engine';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, test, vi } from 'vitest';
 import { CompetitionEvent, CompetitionPreview } from '../src/CompetitionPreview';
@@ -11,6 +11,7 @@ import { CHARACTERS, INHERITED_UNIQUES, findCharacter, searchInheritedUniques } 
 import { assessCompetitionSkill, findCompetitionAccelerationPartner } from '../src/lib/competitionSkillAssessment';
 import { readCompetitionSkillTrial, writeCompetitionSkillTrial } from '../src/lib/savedConfig';
 import { buildRunner, DEFAULT_CONFIG, findCourse, skillsForIds } from '../src/lib/sim';
+import { trialSkillGroups } from '../src/lib/trialSkillGroups';
 
 vi.mock('../src/components/TrackBar', () => ({
   TrackBar: ({ activations, tall }: Parameters<typeof import('../src/components/TrackBar').TrackBar>[0]) => (
@@ -98,9 +99,10 @@ test('赛事试算复用选技、手动发动和收益明细，并把同一次�
   writeCompetitionSkillTrial(event.id, {
     skillIds: ['210291', '210291', '900201', 'missing'],
     chosenPositions: new Map([['210291', 1150], ['900201', 1400], ['missing', 1150]]),
+    disabledSkillIds: ['missing'],
   });
   expect(readCompetitionSkillTrial(event.id, course)).toEqual({
-    skillIds: ['210291', '900201'], chosenPositions: new Map([['210291', 1150]]),
+    skillIds: ['210291', '900201'], chosenPositions: new Map([['210291', 1150]]), disabledSkillIds: [],
   });
   expect(readCompetitionSkillTrial('another-event', course).skillIds).toEqual([]);
 
@@ -131,6 +133,7 @@ test('赛事阵容独立保存马娘、跑法和六个协助卡槽', () => {
   lineup[0] = { characterId: '100201', tactic: 'nige', supportIds: ['30028', '30192', '30044', '30160', '30161', '30150'],
     supportAlternatives: [['30206', '30019'], [], [], [], [], []] };
   lineup[0]!.inheritanceIds = ['900201', null, null, '900021', null, null];
+  lineup[0]!.pedigree = { 0: null, 2: '100101' };
   writeCompetitionLineup(event, lineup);
   expect(readCompetitionLineup(event)).toEqual(lineup);
   expect(readCompetitionLineup({ ...event, id: 'another-event' })[0]!.characterId).toBeUndefined();
@@ -206,6 +209,46 @@ test('缓存和选卡都按角色编号排除同角色协助卡', () => {
   });
   expect(scenarioGoldSkillIds(event, ['30161'], '100701').withChoices).toEqual(['202031', '200461']);
   expect(scenarioGoldSkillIds({ ...event, scenario: undefined }, ['30160']).withChoices).toEqual([]);
+});
+
+test('联动加速技能按添加顺序拆成单带和每次加算的收益', () => {
+  const course = findCourse('c10811');
+  const base = buildRunner({ ...DEFAULT_CONFIG, tactic: 'nige' });
+  const first = skillsForIds(['200532'])[0]!;
+  const second = { ...first, id: 'test-start-acceleration' };
+  const unsupported = skillsForIds(['200432'])[0]!;
+  const enabled = [first, unsupported, second];
+  const baseline = simulate(course, base);
+  const alone = simulate(course, { ...base, skills: [first] });
+  const full = simulate(course, { ...base, skills: enabled });
+  const steps = trialSkillGroups(course, base, enabled, full, new Map());
+  const firstStep = steps.get(first.id)!;
+  const secondStep = steps.get(second.id)!;
+  const scale = full.spurtTargetSpeed / BODY_LENGTH_METERS;
+  expect(steps.has(unsupported.id)).toBe(false);
+  expect(firstStep.group).toBe(secondStep.group);
+  expect([firstStep.index, secondStep.index]).toEqual([0, 1]);
+  expect(firstStep.body).toBeCloseTo((baseline.finishTimeSec - alone.finishTimeSec) * scale, 8);
+  expect(secondStep.body).toBeCloseTo((alone.finishTimeSec - full.finishTimeSec) * scale, 8);
+  expect(firstStep.body).toBeGreaterThan(secondStep.body);
+});
+
+test('起步加速组保留绿技能的发动前提，绿技能与纯回复不进组', () => {
+  const course = findCourse('c10811');
+  const base = buildRunner({ ...DEFAULT_CONFIG, tactic: 'nige' });
+  const [first, groundwork, clockwise, standardDistance, recovery] =
+    ['200532', '201601', '200011', '200131', '200381'].map(id => skillsForIds([id])[0]!);
+  const enabled = [first!, groundwork!, clockwise!, standardDistance!, recovery!];
+  const full = simulate(course, { ...base, skills: enabled });
+  const steps = trialSkillGroups(course, base, enabled, full, new Map());
+  expect(steps.has(recovery!.id)).toBe(false);
+  expect(steps.get(groundwork!.id)?.body).toBeGreaterThan(0);
+  expect(steps.get(first!.id)?.group).toBe(steps.get(groundwork!.id)?.group);
+  expect(steps.has(clockwise!.id)).toBe(false);
+  expect(steps.has(standardDistance!.id)).toBe(false);
+  const independently = enabled.filter(skill => skill.id !== groundwork!.id);
+  const plainRun = simulate(course, { ...base, skills: independently });
+  expect(trialSkillGroups(course, base, independently, plainRun, new Map()).size).toBe(0);
 });
 
 test('叉掉主卡后按顺序补上可用备选卡，已移除主卡不回到备选区', () => {

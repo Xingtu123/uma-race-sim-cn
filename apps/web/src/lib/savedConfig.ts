@@ -12,11 +12,12 @@ const skillById = new Map(SKILLS.map(skill => [skill.id, skill]));
 export interface SavedConfig {
   config: UiConfig;
   chosenPositions: ReadonlyMap<string, number>;
+  disabledSkillIds: readonly string[];
   hintLevels: HintLevels;
 }
 
 export function defaultSavedConfig(): SavedConfig {
-  return { config: DEFAULT_CONFIG, chosenPositions: new Map(), hintLevels: {} };
+  return { config: DEFAULT_CONFIG, chosenPositions: new Map(), disabledSkillIds: [], hintLevels: {} };
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -28,9 +29,10 @@ function record(value: unknown): Record<string, unknown> {
 interface SavedSkillTrial {
   skillIds: readonly string[];
   chosenPositions: ReadonlyMap<string, number>;
+  disabledSkillIds: readonly string[];
 }
 
-function parseSkillTrial(ids: unknown, positions: unknown, course: Course): SavedSkillTrial {
+function parseSkillTrial(ids: unknown, positions: unknown, course: Course, disabled: unknown): SavedSkillTrial {
   const skillIds = Array.isArray(ids)
     ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && skillById.has(id)))]
     : DEFAULT_CONFIG.skillIds;
@@ -40,19 +42,26 @@ function parseSkillTrial(ids: unknown, positions: unknown, course: Course): Save
     const meter = meters[id];
     const skill = skillById.get(id)!;
     if (typeof meter === 'number' && meter < course.distance &&
-        manualActivationRegions(skill.condition, course).some(region => inRegion(region, meter))) {
+        manualActivationRegions(skill, course).some(region => inRegion(region, meter))) {
       chosenPositions.set(id, meter);
     }
   }
-  return { skillIds, chosenPositions };
+  return { skillIds, chosenPositions, disabledSkillIds: Array.isArray(disabled) ? skillIds.filter(id => disabled.includes(id)) : [] };
+}
+
+export function toggleTrialSkill(skillIds: readonly string[], disabled: readonly string[], id: string): string[] {
+  const base = baseSkillId(id);
+  return disabled.includes(id)
+    ? disabled.filter(value => baseSkillId(value) !== base)
+    : [...new Set([...disabled, ...skillIds.filter(value => baseSkillId(value) === base)])];
 }
 
 export function readCompetitionSkillTrial(eventId: string, course: Course): SavedSkillTrial {
   try {
     const data = record(JSON.parse(localStorage.getItem(`uma-race-sim:competition-skills:v1:${eventId}`) ?? 'null'));
-    return parseSkillTrial(data.skillIds, data.chosenPositions, course);
+    return parseSkillTrial(data.skillIds, data.chosenPositions, course, data.disabledSkillIds);
   } catch {
-    return { skillIds: [], chosenPositions: new Map() };
+    return { skillIds: [], chosenPositions: new Map(), disabledSkillIds: [] };
   }
 }
 
@@ -61,6 +70,7 @@ export function writeCompetitionSkillTrial(eventId: string, trial: SavedSkillTri
     localStorage.setItem(`uma-race-sim:competition-skills:v1:${eventId}`, JSON.stringify({
       skillIds: trial.skillIds,
       chosenPositions: Object.fromEntries(trial.chosenPositions),
+      disabledSkillIds: trial.disabledSkillIds,
     }));
   } catch {
     // Local storage may be disabled.
@@ -83,7 +93,7 @@ export function readSavedConfig(): SavedConfig {
     }
     const course = COURSES.find(option => option.id === data.courseId)
       ?? COURSES.find(option => option.id === DEFAULT_CONFIG.courseId)!;
-    const { skillIds, chosenPositions } = parseSkillTrial(data.skillIds, saved.chosenPositions, course);
+    const { skillIds, chosenPositions, disabledSkillIds } = parseSkillTrial(data.skillIds, saved.chosenPositions, course, saved.disabledSkillIds);
     const healPlan: HealPlanItem[] = [];
     for (const value of Array.isArray(data.healPlan) ? data.healPlan : []) {
       const { tierKey, count, atPct } = record(value);
@@ -128,15 +138,15 @@ export function readSavedConfig(): SavedConfig {
     for (const [id, level] of Object.entries(record(saved.hintLevels))) {
       if (Object.hasOwn(SKILL_POINTS, id) && isHintLevel(level) && level > 0) hintLevels[id] = level;
     }
-    return { config, chosenPositions, hintLevels };
+    return { config, chosenPositions, disabledSkillIds, hintLevels };
   } catch {
     return defaultSavedConfig();
   }
 }
 
-export function writeSavedConfig({ config, chosenPositions, hintLevels }: SavedConfig): void {
+export function writeSavedConfig({ config, chosenPositions, disabledSkillIds, hintLevels }: SavedConfig): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ config, chosenPositions: Object.fromEntries(chosenPositions), hintLevels }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ config, chosenPositions: Object.fromEntries(chosenPositions), disabledSkillIds, hintLevels }));
   } catch {
     // 浏览器可能限制本地存储，本次页面仍可正常模拟。
   }

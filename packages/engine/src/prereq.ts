@@ -9,13 +9,15 @@ export function baseIdOf(id: string): string {
 }
 
 /** 常时被动(绿技能)判定:纯 passive 且起跑即生效 */
-function isGreenSkill(s: SkillConfig): boolean {
-  return s.effects.length > 0 && s.effects.every(e => e.type === 'passive') && s.condition.kind === 'raceStart';
+export function startingGreenSkills(runner: PrereqContext['runner'], course: PrereqContext['course']): SkillConfig[] {
+  return runner.skills.filter(skill => skill.precision !== 'unsupported' && skill.prereq === undefined &&
+    skill.condition.kind === 'raceStart' && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') &&
+    (skill.restriction === undefined || restrictionSatisfied(skill.restriction, runner, course)));
 }
 
 /**
  * 计数器当前值。
- * - all/start/middle/laterHalf/endAfter/heal 来自本次比赛已发动的技能史(绿技能不发动,不计入);
+ * - all/start/middle/laterHalf/endAfter/heal 来自本次比赛发动史，开局生效的绿技能记在序盘；
  * - green 为当前赛道/环境下生效的绿技能数,heir 为牌组里的继承技数量。
  */
 export function counterValue(k: ActivationCounter, ctx: PrereqContext): number {
@@ -35,9 +37,7 @@ export function counterValue(k: ActivationCounter, ctx: PrereqContext): number {
       return fired.filter(f => f.heal).length;
     case 'green':
       // 只数当前赛道/环境下真正生效的绿技能
-      return runner.skills.filter(
-        s => isGreenSkill(s) && (s.restriction === undefined || restrictionSatisfied(s.restriction, runner, course)),
-      ).length;
+      return startingGreenSkills(runner, course).length;
     case 'heir':
       return runner.skills.filter(s => s.rarity === 'uniqueHeir').length;
   }

@@ -237,8 +237,11 @@ export function samplingSpans(skill: SkillConfig, course: Course, reference: Sim
  */
 export function ablate(
   course: Course, runner: RunnerConfig, manualPositions?: ReadonlyMap<string, number>, conditionalRates?: ConditionalRates,
+  options?: { totalsOnly: true; inertSkills?: ReadonlySet<string> },
 ): AblationReport {
-  const full = simulate(course, runner, { manualPositions });
+  const { totalsOnly = false, inertSkills } = options ?? {};
+  const keptEffects = { inertSkills, retainRecovery: true };
+  const full = simulate(course, runner, { manualPositions, ...keptEffects });
   const none = simulate(course, { ...runner, skills: [] }, { recordTrajectory: false });
   // 马身差换算基准 = 末脚(冲刺)目标速度(614tools 口径)
   const endV = full.spurtTargetSpeed;
@@ -284,7 +287,7 @@ export function ablate(
   // 联合 MC:每组跑全技能(所有随机技能强制到本组位置)与逐技能 leave-one-out
   type WeightedTime = { time: number; weight: number };
   const totals: WeightedTime[] = [];
-  const marginals = new Map(applicableSkills.map(skill => [skill.id, [] as WeightedTime[]]));
+  const marginals = new Map((totalsOnly ? [] : applicableSkills).map(skill => [skill.id, [] as WeightedTime[]]));
   if (drawCount !== undefined) {
     const limits = conditionalRates !== undefined && conditionalSkills.length > 1
       ? conditionalActivationDraws(applicableSkills, drawCount, conditionalRates) : undefined;
@@ -292,7 +295,7 @@ export function ablate(
       const positionWeight = intervalDraws?.[d]?.weight ?? 1;
       const options = { sampledPositions: drawTable[d]!, manualPositions, recordTrajectory: false };
       const measure = (weight: number, activationLimits?: ReadonlyMap<string, number>, reference?: SimResult): void => {
-        const scenario = { ...options, conditionalActivationLimits: activationLimits };
+        const scenario = { ...options, ...keptEffects, conditionalActivationLimits: activationLimits };
         const fullD = reference ?? simulate(course, runner, scenario);
         totals.push({ time: totalBaselineTime(scenario) - fullD.finishTimeSec, weight });
         for (const [id, values] of marginals) {
@@ -307,7 +310,7 @@ export function ablate(
         if (weight < 1) measure(positionWeight * (1 - weight), new Map([[skillId, 0]]));
         if (weight === 0) continue;
         const maxLimit = new Map([[skillId, repeat === 0 ? 1 : Infinity]]);
-        const fullD = simulate(course, runner, { ...options, conditionalActivationLimits: maxLimit });
+        const fullD = simulate(course, runner, { ...options, ...keptEffects, conditionalActivationLimits: maxLimit });
         const count = fullD.activations.filter(activation => activation.skillId === skillId).length;
         for (let limit = 1; limit < count && repeat < 1 && weight > 0; limit++) {
           measure(positionWeight * weight * (1 - repeat), new Map([[skillId, limit]]));
@@ -387,7 +390,7 @@ export function ablate(
   };
   const distScale = course.distance / 1000;
 
-  const rows: AblationRow[] = runner.skills.map(skill => {
+  const rows: AblationRow[] = (totalsOnly ? [] : runner.skills).map(skill => {
     // 装配限制是否满足(不满足 = 整场不生效:绿技能不计入属性,普通技能不发动)
     const applicable = skillApplicable(skill, course, runner);
     // 常时被动(绿技能):无发动点,常时生效(引擎已并入起跑属性),视为已发动

@@ -190,6 +190,20 @@ input:focus, select:focus, input[type='text']:focus { outline: 2px solid #2563eb
 /* 临场条件(枠番/人气/抽选/赛事等级):赛道与跑法确定不了 → 默认不计收益 */
 .badge.cond { background: #f3e8ff; color: #7e22ce; }
 .row-off td { opacity: .55; }
+.ablation-skill-disabled { filter: grayscale(1); background: #f1f3f5; color: var(--muted); }
+.ablation-linked-row { background: hsl(var(--skill-group-hue) 64% 94%); }
+.ablation-skill-cell {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+}
+.ablation-skill-cell .ablation-skill-toggle {
+  width: 100%;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.ablation-skill-cell .evolution-controls { margin: 0 0 0 6px; }
 
 .skill-search input { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit; }
 .skill-list { max-height: 300px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }

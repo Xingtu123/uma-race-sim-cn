@@ -9,7 +9,7 @@ import { CompetitionLineup } from './components/CompetitionLineup';
 import { SkillRanking } from './components/SkillRanking';
 import { TrackBar } from './components/TrackBar';
 import { COMPETITION_HREF, COMPETITIONS, COMPETITION_TACTICS, type Competition, type CompetitionEnvironment, type CompetitionTactic } from './lib/competition';
-import { readCompetitionSkillTrial, writeCompetitionSkillTrial } from './lib/savedConfig';
+import { readCompetitionSkillTrial, toggleTrialSkill, writeCompetitionSkillTrial } from './lib/savedConfig';
 import { useSkillTrial } from './lib/useSkillTrial';
 import { isHintLevel, type HintLevels } from './lib/skillPoints';
 import {
@@ -107,9 +107,14 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
           environmentSourceLabel={event.environmentSourceLabel}
           onEnvironmentChange={environmentEditable ? setAdjustedEnvironment : undefined}
           trialHeading={trialHeading} skillIds={trial.skillIds} chosenPositions={trial.chosenPositions}
+          disabledSkillIds={trial.disabledSkillIds}
+          onSkillToggle={id => setTrial(current => ({
+            ...current, disabledSkillIds: toggleTrialSkill(current.skillIds, current.disabledSkillIds, id),
+          }))}
           onSkillsChange={skillIds => setTrial(current => ({
             skillIds,
             chosenPositions: new Map([...current.chosenPositions].filter(([id]) => skillIds.includes(id))),
+            disabledSkillIds: current.disabledSkillIds.filter(id => skillIds.includes(id)),
           }))}
           onPositionChange={(id, meter) => setTrial(current => {
             if (current.chosenPositions.get(id) === meter) return current;
@@ -154,7 +159,7 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
 
 function CompetitionCourseTrial({
   course, runner, runnerControls, environment, environmentSource, environmentSourceLabel, onEnvironmentChange,
-  trialHeading, skillIds, chosenPositions, onSkillsChange, onPositionChange,
+  trialHeading, skillIds, chosenPositions, disabledSkillIds, onSkillToggle, onSkillsChange, onPositionChange,
 }: {
   course: Course;
   runner: RunnerConfig;
@@ -166,13 +171,16 @@ function CompetitionCourseTrial({
   trialHeading: Ref<HTMLHeadingElement>;
   skillIds: readonly string[];
   chosenPositions: ReadonlyMap<string, number>;
+  disabledSkillIds: readonly string[];
+  onSkillToggle: (id: string) => void;
   onSkillsChange: (ids: readonly string[]) => void;
   onPositionChange: (id: string, meter: number | undefined) => void;
 }): JSX.Element {
   const [hoverMeter, setHoverMeter] = useState<number | null>(null);
   const [plotArea, setPlotArea] = useState<{ left: number; width: number }>();
   const [resetVersion, setResetVersion] = useState(0);
-  const { result, report, skillOrder, manualPositions, describePoint } = useSkillTrial(course, runner, skillIds, chosenPositions);
+  const { result, report, soloRows, groupSteps, skillOrder, manualPositions, calculating, describePoint } =
+    useSkillTrial(course, runner, skillIds, chosenPositions, disabledSkillIds);
   const lastCorner = course.corners.at(-1);
   const lastStraight = realStraights(course).at(-1);
 
@@ -226,10 +234,13 @@ function CompetitionCourseTrial({
           }}>重置技能试算</button>
         </div>
         <SkillPicker key={resetVersion} selected={skillIds} onChange={onSkillsChange} course={course} runner={runner} />
-        {report === null ? <p className="note">尚未选择技能。搜索并添加后可查看发动位置和马身收益。</p> : (
+        {calculating && <p className="note" role="status">正在更新技能收益…</p>}
+        {report === null ? !calculating && <p className="note">尚未选择技能。搜索并添加后可查看发动位置和马身收益。</p> : (
           <>
             <h2>每技能马身收益</h2>
-            <AblationTable report={report} course={course} manualPositions={manualPositions} onPositionChange={onPositionChange} />
+            <AblationTable report={report} course={course} trajectory={result} manualPositions={manualPositions} onPositionChange={onPositionChange}
+              soloRows={soloRows} groupSteps={groupSteps}
+              skillOrder={skillOrder} disabledSkillIds={disabledSkillIds} chosenPositions={chosenPositions} onSkillToggle={onSkillToggle} />
           </>
         )}
       </section>

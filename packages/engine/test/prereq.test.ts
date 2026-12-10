@@ -31,6 +31,22 @@ const firedIds = (rep: { activations: readonly { skillId: string }[] }): string[
   rep.activations.map(a => a.skillId);
 
 describe('发动前提:已发动技能计数器', () => {
+  test('京都 3200 米，先选且指定 0 米的磐石之势能计入抢先和两项生效绿技能', () => {
+    const course = courses.find(course => course.id === 'c10811')!;
+    const [phalanx, earlyLead, clockwise, standardDistance, concentration] =
+      ['201602', '200532', '200011', '200131', '200432'].map(byId);
+    const runner = freshRunner([phalanx!, earlyLead!, clockwise!, standardDistance!, concentration!], {}, { tactic: 'nige' });
+    const manualPositions = new Map([['201602', 0]]);
+    const withSkill = simulate(course, runner, { manualPositions });
+    expect(withSkill.activations.find(skill => skill.skillId === '201602')?.atMeter).toBe(0);
+    const noEffect = simulate(course, runner, { manualPositions, inertSkills: new Set(['201602']) });
+    expect(withSkill.finishTimeSec).toBeLessThan(noEffect.finishTimeSec);
+    const withoutEarlyLead = simulate(course, { ...runner, skills: runner.skills.filter(skill => skill.id !== '200532') }, { manualPositions });
+    expect(firedIds(withoutEarlyLead)).not.toContain('201602');
+    const onNonstandardDistance = simulate({ ...course, distance: 3199 }, runner, { manualPositions });
+    expect(firedIds(onNonstandardDistance)).not.toContain('201602');
+  });
+
   /** 依赖「已发动回复技能 ≥3」的终盘速度技能 */
   const need3Heals: SkillConfig = speedSkill('need3heal', 0.2, 3, {
     condition: { kind: 'distanceRate', fromPct: 55, toPct: 100 },
