@@ -1,3 +1,29 @@
+.batch-library {
+  width: min(760px, 94vw);
+  max-height: 82dvh;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: clamp(14px, 3vw, 24px);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 16px 60px #10291f30;
+  box-sizing: border-box;
+}
+.batch-library::backdrop { background: #10291f55; }
+.batch-library input { display: block; width: 100%; margin-top: 6px; box-sizing: border-box; }
+.batch-library article {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
+}
+.batch-library img { object-fit: contain; }
+.batch-library-info { flex: 1 1 260px; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.batch-library-info span { color: var(--muted); font-size: 13px; }
+.batch-library [role="alert"] { color: #bb3030; }
+
 .app.batch-race {
   --race-green: #245d46;
   --race-tint: #edf5f0;

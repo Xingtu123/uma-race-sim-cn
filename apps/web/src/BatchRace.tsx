@@ -3,6 +3,7 @@ import {
   createRaceBatch, createRaceSkillRanking, type RaceBatchProgress, type RaceBatchRequest, type RaceSkillRankingProgress, type Stats,
 } from '@uma-race-sim/engine';
 import { CharacterPicker } from './components/CharacterPicker';
+import { BatchLibrary } from './components/BatchLibrary';
 import { RaceSkillRankingTable } from './components/RaceSkillRankingTable';
 import { SkillPicker } from './components/SkillPicker';
 import BatchRaceWorker from './lib/batchRace.worker?worker&inline';
@@ -26,6 +27,7 @@ export function BatchRace(): JSX.Element {
   const [environment, setEnvironment] = useState(saved.environment);
   const [entries, setEntries] = useState(saved.entries);
   const [active, setActive] = useState(saved.active);
+  const [library, setLibrary] = useState<'save' | 'load'>();
   const [fieldSize, setFieldSize] = useState(saved.fieldSize);
   const [npcProfile, setNpcProfile] = useState(saved.npcProfile);
   const [trials, setTrials] = useState(saved.trials);
@@ -236,9 +238,18 @@ export function BatchRace(): JSX.Element {
     <section className="panel" aria-label="参赛配置">
       <div className="batch-race-heading">
         <h2>参赛配置</h2>
-        <button className="batch-race-button" type="button" disabled={entries.length >= fieldSize}
-          onClick={() => addEntry(DEFAULT_CONFIG)}>新增配置</button>
+        <div className="batch-race-actions">
+          <button className="batch-race-button" type="button" disabled={entries.length >= fieldSize}
+            onClick={() => addEntry(DEFAULT_CONFIG)}>新增配置</button>
+          <button className="batch-race-button batch-race-copy" type="button" onClick={() => setLibrary('load')}>配置库</button>
+        </div>
       </div>
+      {library && <BatchLibrary mode={library} current={entry} slot={active + 1} canAdd={entries.length < fieldSize}
+        onClose={() => setLibrary(undefined)} onLoad={(preset, append) => {
+          if (append || !entry) addEntry(preset);
+          else edit(batchEntryFrom(preset));
+          setLibrary(undefined);
+        }} />}
       {entry !== undefined && <div className="batch-race-config-bar">
         <div className="batch-race-actions" role="group" aria-label="选择参赛配置">
           {entries.map((_, index) => <button key={index} className="batch-race-button" type="button"
@@ -249,6 +260,7 @@ export function BatchRace(): JSX.Element {
             title={`将配置 ${active} 复制到配置 ${active + 1}`}
             onClick={() => edit(batchEntryFrom(entries[active - 1]!))}>复制上一配置</button>}
           <button type="button" className="batch-race-button" onClick={removeEntry}>移除当前配置</button>
+          <button type="button" className="batch-race-button batch-race-copy" onClick={() => setLibrary('save')}>保存配置</button>
         </div>
       </div>}
       {entry === undefined && <p className="note">暂无自选马。点击「新增配置」即可加入参赛。</p>}

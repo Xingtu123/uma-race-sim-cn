@@ -154,6 +154,32 @@ function parseRunner(data: Record<string, unknown>, skillIds: readonly string[])
   };
 }
 
+function parseBatchEntry(value: unknown): BatchRaceEntry {
+  const entry = record(value);
+  return {
+    ...parseRunner(entry, parseSkillIds(entry.skillIds)),
+    trainer: typeof entry.trainer === 'string' ? entry.trainer : undefined,
+    rating: typeof entry.rating === 'string' ? entry.rating.trim().toUpperCase() || undefined : undefined,
+  };
+}
+
+const LIBRARY_KEY = 'uma-race-sim:batch-library:v1';
+export interface BatchPreset { name: string; entry: BatchRaceEntry }
+
+export function readBatchLibrary(): BatchPreset[] {
+  const saved: unknown = JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? '[]');
+  if (!Array.isArray(saved)) throw new Error('配置库格式错误');
+  return saved.map(value => {
+    const { name, entry } = record(value);
+    if (typeof name !== 'string' || !name.trim() || !record(entry).stats) throw new Error('配置记录格式错误');
+    return { name, entry: parseBatchEntry(entry) };
+  });
+}
+
+export function writeBatchLibrary(items: readonly BatchPreset[]): void {
+  localStorage.setItem(LIBRARY_KEY, JSON.stringify(items));
+}
+
 export function readSavedBatchRace(): BatchRaceSetup {
   let data: Record<string, unknown>;
   try {
@@ -164,14 +190,7 @@ export function readSavedBatchRace(): BatchRaceSetup {
   const savedEntries = Array.isArray(data.entries) ? data.entries : undefined;
   const initialConfig = savedEntries === undefined ? readSavedConfig().config : DEFAULT_CONFIG;
   const entries = savedEntries !== undefined
-    ? savedEntries.slice(0, BATCH_FIELD_SIZES.at(-1)).map(value => {
-      const entry = record(value);
-      return {
-        ...parseRunner(entry, parseSkillIds(entry.skillIds)),
-        trainer: typeof entry.trainer === 'string' ? entry.trainer : undefined,
-        rating: typeof entry.rating === 'string' ? entry.rating.trim().toUpperCase() || undefined : undefined,
-      };
-    })
+    ? savedEntries.slice(0, BATCH_FIELD_SIZES.at(-1)).map(parseBatchEntry)
     : [batchEntryFrom(initialConfig), batchEntryFrom(DEFAULT_CONFIG)];
   const { active, fixedSeed, positionPct } = data;
   return {

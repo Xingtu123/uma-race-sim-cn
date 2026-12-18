@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { characterSkillSelection, findCharacter, replaceCharacterSkill } from '../src/lib/characters';
-import { batchEntryFrom, readSavedBatchRace, writeSavedBatchRace } from '../src/lib/savedConfig';
+import { batchEntryFrom, readBatchLibrary, readSavedBatchRace, writeBatchLibrary, writeSavedBatchRace } from '../src/lib/savedConfig';
 
 function storage() {
   const values = new Map<string, string>();
@@ -12,6 +12,25 @@ function storage() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+test('配置库保存独立副本，载入后编辑、删除收藏都不改变原比赛', () => {
+  storage();
+  const setup = readSavedBatchRace();
+  const character = findCharacter('102001')!;
+  const original = setup.entries[0]!;
+  const entry = { ...original, ...characterSkillSelection(character, original)!, characterId: character.id,
+    trainer: '小林', rating: 'UE3' };
+  writeSavedBatchRace(setup);
+  writeBatchLibrary([{ name: '短距离', entry }]);
+  const saved = readBatchLibrary()[0]!;
+  expect(saved).toEqual({ name: '短距离', entry });
+  const copy = batchEntryFrom(saved.entry);
+  expect(copy.stats).not.toBe(saved.entry.stats);
+  expect(copy.skillIds).not.toBe(saved.entry.skillIds);
+  writeBatchLibrary([]);
+  expect(readBatchLibrary()).toEqual([]);
+  expect(readSavedBatchRace()).toEqual(setup);
+});
 
 test('训练员和字母评级随配置复制、保存，支持带数字的评级和留空', () => {
   storage();
