@@ -65,5 +65,6 @@ export const DEFAULT_SEASON: Season = 1;
 
 /** 技能在当前赛道/环境配置下是否生效(无装配限制视为生效) */
 export function skillApplicable(skill: SkillConfig, course: Course, runner: RunnerConfig): boolean {
+  if (skill.straightCourseOnly && course.corners.length > 0) return false;
   return skill.restriction === undefined || restrictionSatisfied(skill.restriction, runner, course);
 }

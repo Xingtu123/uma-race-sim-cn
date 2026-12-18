@@ -1,4 +1,5 @@
 export * from './types';
+export * from './alternatives';
 export * from './constants';
 export * from './phase';
 export * from './stamina';
@@ -9,3 +10,6 @@ export * from './effstats';
 export * from './speed';
 export * from './skills';
 export * from './simulate';
+export * from './raceBatch';
+export * from './raceEffects';
+export { withRaceEffects, raceRestriction } from './raceConditions';

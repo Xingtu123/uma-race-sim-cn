@@ -101,6 +101,7 @@ export type SkillEffect =
   | { readonly type: 'currentSpeed'; readonly value: number }
   | { readonly type: 'lastSpurtExtension'; readonly value: number }
   | { readonly type: 'heal'; readonly value: number; readonly expected?: boolean }
+  | { readonly type: 'gateDelayMultiplier' | 'gateDelayFixed' | 'laneSpeed' | 'laneTarget'; readonly value: number }
   /** 绿技能前提值:不参与比赛过程,由配置侧折算进 greenBonus */
   | { readonly type: 'passive'; readonly stat: PassiveStat; readonly value: number }
   /** v0.1 无法建模的效果(妨害/视野/横向速度等),仅保留信息 */
@@ -227,10 +228,16 @@ export interface ScaleByGreen {
 }
 
 export interface SkillConfig {
+  /** 同次发动按原始判定顺序择一。真正的后续段仍为独立技能。 */
+  readonly alternatives?: readonly SkillConfig[];
   readonly id: string;
   readonly name: string;
   readonly rarity: SkillRarity;
   readonly precision: Precision;
+  /** 需要同场参赛信息，在单马模拟中排除。 */
+  readonly fieldOnly?: boolean;
+  readonly hpPercentAtMost?: number;
+  readonly straightCourseOnly?: boolean;
   readonly effects: readonly SkillEffect[];
   /** 效果持续时间(秒);null=瞬时(heal 等) */
   readonly durationSec: number | null;

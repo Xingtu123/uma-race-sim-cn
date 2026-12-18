@@ -1,14 +1,16 @@
 import { useState } from 'react';
+import { gachaAvatarFor } from '../lib/characterMedia';
 import { CHARACTERS, characterSearchNames, findCharacter, matchesCharacterSearch, type CharacterCard } from '../lib/characters';
 
 const avatars = import.meta.glob('../assets/character-avatars/*.png', {
   eager: true, query: '?inline', import: 'default',
 }) as Record<string, string>;
 
-export function CharacterPicker({ selectedId, onSelect, portrait }: {
+export function CharacterPicker({ selectedId, onSelect, portrait, avatarOnly = false }: {
   selectedId: string | undefined;
   onSelect: (id: string | undefined) => boolean;
-  portrait?: { label: string; wikiUrl?: string; imageFor: (id: string) => string | undefined };
+  portrait?: { label: string; wikiUrl?: string };
+  avatarOnly?: boolean;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -32,23 +34,28 @@ export function CharacterPicker({ selectedId, onSelect, portrait }: {
   }
 
   const imageFor = (id: string): string | undefined =>
-    portrait?.imageFor(id) ?? avatars[`../assets/character-avatars/${id}.png`];
+    (avatarOnly || portrait !== undefined ? gachaAvatarFor(id) : undefined)
+      ?? avatars[`../assets/character-avatars/${id}.png`];
 
   return (
-    <section aria-label={portrait?.label}>
+    <section className={avatarOnly ? 'character-picker--avatars' : undefined} aria-label={portrait?.label}>
       {portrait === undefined ? (
         <>
           <h2>赛马娘 <span className="meta">选填</span></h2>
           <div className="character-controls">
-            <button type="button" className="character-choice" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {selected === undefined ? '选择赛马娘' : (
+            <button type="button" className="character-choice" aria-expanded={open}
+              aria-label={avatarOnly ? (selected === undefined ? '选择赛马娘' : `更换赛马娘，当前为${selected.name}`) : undefined}
+              title={avatarOnly ? selected?.name ?? '选择赛马娘' : undefined} onClick={() => setOpen(!open)}>
+              {selected === undefined ? (avatarOnly ? '+' : '选择赛马娘') : (
                 <>
                   <img src={imageFor(selected.id)} alt="" width={36} height={36} />
-                  <span>{selected.name}</span>
+                  {!avatarOnly && <span>{selected.name}</span>}
                 </>
               )}
             </button>
-            {selected !== undefined && <button type="button" className="skill-action" onClick={() => select(undefined)}>取消选择</button>}
+            {selected !== undefined && <button type="button" className="skill-action"
+              aria-label={avatarOnly ? '取消选择' : undefined} title={avatarOnly ? '取消选择' : undefined}
+              onClick={() => select(undefined)}>{avatarOnly ? '×' : '取消选择'}</button>}
           </div>
         </>
       ) : (
@@ -79,14 +86,14 @@ export function CharacterPicker({ selectedId, onSelect, portrait }: {
             <div className="character-groups" aria-label="赛马娘卡面">
               {[...groups].map(([key, cards]) => (
                 <section key={key} className="character-group" aria-label={cards[0]!.characterName}>
-                  <h3>{cards[0]!.characterName}</h3>
+                  {!avatarOnly && <h3>{cards[0]!.characterName}</h3>}
                   <div className="character-grid">
                     {cards.map(card => (
                       <button key={card.id} type="button" aria-pressed={card.id === selectedId} aria-label={card.name}
-                        className="character-card" onClick={() => select(card.id)}>
+                        className="character-card" title={avatarOnly ? card.name : undefined} onClick={() => select(card.id)}>
                         <img src={imageFor(card.id)} alt="" loading="lazy" width={48} height={48} />
-                        <span>{card.name.endsWith(card.characterName)
-                          ? card.name.slice(0, -card.characterName.length).trim() || card.name : card.name}</span>
+                        {!avatarOnly && <span>{card.name.endsWith(card.characterName)
+                          ? card.name.slice(0, -card.characterName.length).trim() || card.name : card.name}</span>}
                       </button>
                     ))}
                   </div>

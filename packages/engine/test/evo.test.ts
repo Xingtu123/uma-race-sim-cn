@@ -34,10 +34,9 @@ describe('进化技能数据', () => {
     const b2 = skills.find(s => s.id === '100101311-b2');
     expect(b1?.name).toBe('强袭疾驰(1)');
     expect(b2?.effects[0]).toEqual({ type: 'targetSpeed', value: 0.35 });
-    for (const b of [b1, b2]) {
-      expect(b?.restriction?.venues).toEqual(['东京']);
-      expect(b?.restriction?.distances).toEqual([2400]);
-    }
+    expect(b1?.restriction?.venues).toEqual(['东京']);
+    expect(b1?.restriction?.distances).toEqual([2400]);
+    expect(b2?.restriction).toEqual({ tactics: ['senko', 'sashi'] });
   });
 
   test('智力增幅系数恒 1.0,且受智力增幅', () => {

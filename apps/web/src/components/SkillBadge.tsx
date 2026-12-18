@@ -23,6 +23,8 @@ function effectIcon(effect: SkillEffect): [string, string] {
     case 'currentSpeed': return ['➜', '即时速度'];
     case 'acceleration': return ['↑', '加速度'];
     case 'lastSpurtExtension': return ['⚑', '末脚延展'];
+    case 'gateDelayMultiplier': case 'gateDelayFixed': return ['⚑', '出闸'];
+    case 'laneSpeed': case 'laneTarget': return ['↔', '走位'];
     case 'passive': return ['◆', '被动属性'];
     case 'heal': return effect.value >= 0 ? ['♥', '体力回复'] : ['−', '体力消耗'];
     case 'unsupported': return ['◇', effect.label];
@@ -34,10 +36,11 @@ interface Props {
   name?: string;
   variants?: readonly SkillEntry[];
   onActivate?: () => void;
+  expanded?: boolean;
   assessment?: { tone: string; label: string };
 }
 
-export function SkillBadge({ skill, name = skill.name, variants = [skill], onActivate, assessment }: Props): JSX.Element {
+export function SkillBadge({ skill, name = skill.name, variants = [skill], onActivate, expanded, assessment }: Props): JSX.Element {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLSpanElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -79,6 +82,7 @@ export function SkillBadge({ skill, name = skill.name, variants = [skill], onAct
         aria-label={assessment === undefined ? undefined : `${name}，${assessment.label}`}
         tabIndex={0}
         role={onActivate ? 'button' : undefined}
+        aria-expanded={expanded}
         aria-describedby={open ? tooltipId : undefined}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
@@ -108,13 +112,13 @@ export function SkillBadge({ skill, name = skill.name, variants = [skill], onAct
           <div className="skill-tooltip-meta">{RARITY_LABEL[rarity]} · {category}</div>
           {detail?.description && <p>{detail.traditional && <b>繁中资料描述 </b>}{detail.description}</p>}
           {detail?.condition && <p><b>{detail.server === 'cn' ? '简中服触发条件' : '资料触发条件'}</b> {detail.condition}</p>}
-          {variants.map((variant, index) => {
+          {variants.flatMap(v => v.alternatives ?? [v]).map((variant, index) => {
             const restriction = describeRestriction(variant);
             const prerequisite = describePrereq(variant);
             const undetermined = describeUndetermined(variant);
             return (
               <div className="skill-tooltip-model" key={variant.id}>
-                <b>{variants.length > 1 ? `第 ${index + 1} 段模拟` : '模拟效果'}</b>
+                <b>{skill.alternatives ? `择一生效 · 判定 ${index + 1}` : variants.length > 1 ? `第 ${index + 1} 段模拟` : '模拟效果'}</b>
                 <div>{describeCondition(variant.condition)} · {describeEffects(variant) || '无可计算效果'}</div>
                 <div>{precisionLabel(variant)}。{precisionDetail(variant)}</div>
                 {restriction && <div>适用条件 {restriction}</div>}

@@ -1,5 +1,5 @@
 import { samplesActivationPosition } from '@uma-race-sim/analysis';
-import { BODY_LENGTH_METERS, activationRegions, dynamicSatisfied, inRegion, phaseAt, restrictionSatisfied, simulate, skillApplicable } from '@uma-race-sim/engine';
+import { selectAlternative, BODY_LENGTH_METERS, activationRegions, dynamicSatisfied, inRegion, isFieldOnly, phaseAt, restrictionSatisfied, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, RunnerConfig, SimResult, SkillRestriction } from '@uma-race-sim/engine';
 import { SKILLS, type SkillEntry } from './sim';
 
@@ -14,7 +14,7 @@ const accelerationPartners = SKILLS.filter(skill =>
 export function findCompetitionAccelerationPartner(
   course: Course, runner: RunnerConfig, variants: readonly SkillEntry[],
 ): { skill: SkillEntry; bodies: number } | undefined {
-  const speedSkills = variants.filter(skill => skillApplicable(skill, course, runner) && skill.precision !== 'unsupported'
+  const speedSkills = variants.map(s => selectAlternative(s, course, runner)).filter(skill => skillApplicable(skill, course, runner) && skill.precision !== 'unsupported'
     && skill.effects.some(effect => effect.type === 'targetSpeed' && effect.value > 0));
   if (speedSkills.length === 0) return undefined;
 
@@ -45,12 +45,12 @@ export function assessCompetitionSkill(
   course: Course, runner: RunnerConfig, baseline: SimResult, variants: readonly SkillEntry[],
 ): Assessment {
   let verdict: Assessment = 'blocked';
-  for (const skill of variants) {
+  for (const skill of variants.map(s => selectAlternative(s, course, runner))) {
     if (skill.restriction && !restrictionSatisfied(knownRestrictions(skill.restriction), runner, course)) continue;
     const regions = activationRegions(skill.condition, course);
     if (!regions.some(([start, end]) => start < course.distance && end >= 0)) continue;
 
-    if (skill.precision === 'unsupported' || !skillApplicable(skill, course, runner)
+    if (skill.precision === 'unsupported' || isFieldOnly(skill) || !skillApplicable(skill, course, runner)
       || skill.prereq !== undefined || skill.scaleByGreen !== undefined) {
       verdict = 'uncertain';
       continue;

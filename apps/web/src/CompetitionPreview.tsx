@@ -179,7 +179,7 @@ function CompetitionCourseTrial({
   const [hoverMeter, setHoverMeter] = useState<number | null>(null);
   const [plotArea, setPlotArea] = useState<{ left: number; width: number }>();
   const [resetVersion, setResetVersion] = useState(0);
-  const { result, report, soloRows, groupSteps, skillOrder, manualPositions, calculating, describePoint } =
+  const { runner: trialRunner, result, report, soloRows, groupSteps, skillOrder, manualPositions, calculating, describePoint } =
     useSkillTrial(course, runner, skillIds, chosenPositions, disabledSkillIds);
   const lastCorner = course.corners.at(-1);
   const lastStraight = realStraights(course).at(-1);
@@ -238,7 +238,7 @@ function CompetitionCourseTrial({
         {report === null ? !calculating && <p className="note">尚未选择技能。搜索并添加后可查看发动位置和马身收益。</p> : (
           <>
             <h2>每技能马身收益</h2>
-            <AblationTable report={report} course={course} trajectory={result} manualPositions={manualPositions} onPositionChange={onPositionChange}
+            <AblationTable runner={trialRunner} report={report} course={course} trajectory={result} manualPositions={manualPositions} onPositionChange={onPositionChange}
               soloRows={soloRows} groupSteps={groupSteps}
               skillOrder={skillOrder} disabledSkillIds={disabledSkillIds} chosenPositions={chosenPositions} onSkillToggle={onSkillToggle} />
           </>

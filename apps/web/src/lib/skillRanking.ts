@@ -2,7 +2,7 @@ import {
   conditionalActivationDraws, MIN_POSITION_SAMPLES, POSITION_STEP_M,
   samplePositions, samplesActivationPosition, samplingSpans, weightedPositionSamples, type ConditionalRates,
 } from '@uma-race-sim/analysis';
-import { BODY_LENGTH_METERS, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
+import { selectAlternative, BODY_LENGTH_METERS, isFieldOnly, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, Region, RunnerConfig, SimOptions, SkillEffect } from '@uma-race-sim/engine';
 import { SKILLS, type SkillEntry } from './sim';
 
@@ -97,7 +97,7 @@ export function* rankSkills(
   });
   for (const [id, group] of cnSkills) {
     if (!group.some(skill => skill.cnReleased === true)) continue;
-    const skills = group.filter(skill => skill.precision !== 'unsupported' && skillApplicable(skill, course, baseline));
+    const skills = group.map(s => selectAlternative(s, course, baseline)).filter(skill => skill.precision !== 'unsupported' && !isFieldOnly(skill) && skillApplicable(skill, course, baseline));
     if (skills.length === 0) continue;
     const accelerators = skills.filter(skill => skill.effects.some(effect => effect.type === 'acceleration' && effect.value > 0));
     if (view === 'endgame' && accelerators.length === 0) continue;

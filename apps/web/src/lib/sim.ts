@@ -1,8 +1,10 @@
 import type {
-  Aptitude, Course, GroundCondition, Motivation, RestrictionClause, RunawayCompetition, RunnerConfig, Season, SkillConfig, SkillRarity, Stats, Tactic, Weather,
+  Aptitude, Course, GroundCondition, Motivation, RaceSkillRule, RestrictionClause, RunawayCompetition, RunnerConfig, Season, SkillConfig, SkillRarity, Stats, Tactic, Weather,
 } from '@uma-race-sim/engine';
+import { mergeAlternatives, isFieldOnly, isLaneEffect, withRaceEffects } from '@uma-race-sim/engine';
 import coursesJson from '../../../../data/courses.json';
 import skillsJson from '../../../../data/skills.json';
+import raceRulesJson from '../../../../data/race-skill-rules.json';
 import { samplesActivationPosition, type ConditionalRates } from '@uma-race-sim/analysis';
 
 export interface SkillEntry extends SkillConfig {
@@ -13,9 +15,14 @@ export interface SkillEntry extends SkillConfig {
 }
 
 export const COURSES = coursesJson as unknown as Course[];
-export const SKILLS = skillsJson as unknown as SkillEntry[];
+export const RACE_RULES = raceRulesJson as unknown as Readonly<Record<string, RaceSkillRule>>;
+export const SKILLS = mergeAlternatives((skillsJson as unknown as SkillEntry[]).map(skill => withRaceEffects(skill, RACE_RULES[skill.id])));
 export const MAX_SELECTED_SKILLS = 30;
-const skillById = new Map(SKILLS.map(skill => [skill.id, skill]));
+const skillById = new Map<string, SkillEntry>();
+for (const skill of SKILLS) {
+  for (const branch of skill.alternatives ?? [skill]) skillById.set(branch.id, skill);
+}
+export const canonicalSkillId = (id: string): string => skillById.get(id)?.id ?? id;
 
 const PHASE_LABEL: Record<number, string> = { 0: '序盘', 1: '中盘', 2: '终盘', 3: '终盘后段' };
 const SEGMENT_LABEL: Record<string, string> = {
@@ -79,12 +86,17 @@ export function describeCondition(c: SkillConfig['condition']): string {
 
 /** 效果列表 → 中文短描述(含基准持续时间与冷却) */
 export function describeEffects(skill: SkillConfig): string {
+  if (skill.alternatives) return skill.alternatives.map(a => describeEffects(a)).join(' 或 ');
   const parts = skill.effects.map(e => {
     switch (e.type) {
       case 'targetSpeed': return `速度${e.value >= 0 ? '+' : ''}${e.value}`;
       case 'currentSpeed': return `即时速度${e.value >= 0 ? '+' : ''}${e.value}`;
       case 'acceleration': return `加速度${e.value >= 0 ? '+' : ''}${e.value}`;
       case 'lastSpurtExtension': return `末脚延展+${e.value}`;
+      case 'gateDelayMultiplier': return `出闸延迟 ×${e.value}`;
+      case 'gateDelayFixed': return `固定出闸延迟 ${Math.round(e.value * 1000)} ms`;
+      case 'laneSpeed': return `横移速度 +${e.value} 道宽/秒`;
+      case 'laneTarget': return `目标车道 ${Math.round(e.value * 100)}% 道宽`;
       case 'heal': {
         const label = e.value < 0 ? '消耗' : '回复';
         return `${label}${(Math.abs(e.value) * 100).toFixed(1)}%最大体力${e.expected ? '（期望）' : ''}`;
@@ -198,7 +210,7 @@ export function planToSkills(plan: readonly HealPlanItem[] | undefined, kind: 'h
 }
 
 export function skillsForIds(ids: readonly string[]): SkillEntry[] {
-  return ids.map(id => skillById.get(id)).filter((skill): skill is SkillEntry => skill !== undefined);
+  return [...new Set(ids.map(canonicalSkillId))].map(id => skillById.get(id)).filter((skill): skill is SkillEntry => skill !== undefined);
 }
 
 export function buildRunner(cfg: Omit<UiConfig, 'courseId'>): RunnerConfig {
@@ -247,13 +259,17 @@ export function rarityGroup(rarity: SkillRarity): keyof typeof RARITY_LABEL {
 
 export function precisionLabel(skill: SkillConfig): string {
   if (skill.precision === 'unsupported') return '不支持';
+  if (isFieldOnly(skill)) return '仅同场估算';
   if (skill.conditionalPosition) return '临场条件假定';
   if (skill.randomPosition) return '位置抽样';
   return skill.precision === 'precise' ? '规则可判定' : '规则近似';
 }
 
 export function precisionDetail(skill: SkillConfig): string {
+  if (skill.hpPercentAtMost !== undefined) return '按每帧实际剩余体力判定，首次降至 30% 或以下时发动。';
+  if (skill.fieldOnly) return '比赛模拟根据参赛阵容和同场状态判定。';
   if (skill.precision === 'unsupported') return '当前引擎无法量化该技能的收益。';
+  if (skill.effects.some(isLaneEffect)) return '横移和受阻效果由比赛模拟按同场走位估算。赛道试算只计可单马计算的效果。';
   if (skill.conditionalPosition) {
     return samplesActivationPosition(skill)
       ? '假设临场条件成立，在可发动区间内按距离取样估算收益。'

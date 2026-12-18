@@ -132,14 +132,6 @@
   "condition": {
    "kind": "finalStraight"
   },
-  "restriction": {
-   "tactics": [
-    "senko"
-   ],
-   "distances": [
-    2400
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -438,12 +430,6 @@
    "tactics": [
     "senko",
     "sashi"
-   ],
-   "venues": [
-    "东京"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "先行",
@@ -666,11 +652,6 @@
   "condition": {
    "kind": "finalCorner"
   },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -729,11 +710,6 @@
   "durationSec": 5,
   "condition": {
    "kind": "finalStraight"
-  },
-  "restriction": {
-   "distances": [
-    2400
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -1021,14 +997,23 @@
    "kind": "raceStart"
   },
   "restriction": {
-   "venues": [
-    "东京"
-   ],
-   "distances": [
-    1800
-   ],
-   "rotations": [
-    2
+   "anyOf": [
+    {
+     "venues": [
+      "东京"
+     ],
+     "rotations": [
+      2
+     ]
+    },
+    {
+     "distances": [
+      1800
+     ],
+     "rotations": [
+      2
+     ]
+    }
    ]
   },
   "wisdomScaled": true,
@@ -1413,11 +1398,6 @@
    "fromPct": 45,
    "toPct": 60
   },
-  "restriction": {
-   "distanceTypes": [
-    "short"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -1605,12 +1585,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "venues": [
-    "东京"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "先行",
@@ -2527,11 +2501,6 @@
   "durationSec": 5,
   "condition": {
    "kind": "raceStart"
-  },
-  "restriction": {
-   "surfaces": [
-    "dirt"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -4189,11 +4158,6 @@
    "fromMeters": 799,
    "toMeters": 801
   },
-  "restriction": {
-   "distances": [
-    2400
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -4623,11 +4587,6 @@
    "fromPct": 50,
    "toPct": 51
   },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -4682,11 +4641,6 @@
    "kind": "distanceLeft",
    "fromMeters": 399,
    "toMeters": 401
-  },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -4791,13 +4745,6 @@
    "fromPct": 50,
    "toPct": 100
   },
-  "restriction": {
-   "venues": [
-    "川崎",
-    "船桥",
-    "大井"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -4862,23 +4809,6 @@
   "durationSec": 5,
   "condition": {
    "kind": "raceStart"
-  },
-  "restriction": {
-   "surfaces": [
-    "dirt"
-   ],
-   "venues": [
-    "阪神",
-    "东京",
-    "福岛",
-    "函馆",
-    "京都",
-    "小仓",
-    "新潟",
-    "札幌",
-    "中京",
-    "中山"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -5092,9 +5022,6 @@
    "tactics": [
     "nige",
     "senko"
-   ],
-   "surfaces": [
-    "dirt"
    ]
   },
   "restrictionText": "逃马",
@@ -5145,11 +5072,6 @@
   "durationSec": 4,
   "condition": {
    "kind": "finalCorner"
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -5258,14 +5180,6 @@
   "durationSec": 5,
   "condition": {
    "kind": "finalStraight"
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ],
-   "venues": [
-    "东京"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -5400,11 +5314,6 @@
    "kind": "distanceLeft",
    "fromMeters": 0,
    "toMeters": 400
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -5866,11 +5775,6 @@
    "fromPct": 50,
    "toPct": 55
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -5988,11 +5892,6 @@
    "fromPct": 50,
    "toPct": 51
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -6051,9 +5950,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "short"
    ]
   },
   "restrictionText": "先行",
@@ -6171,11 +6067,6 @@
    "kind": "distanceLeft",
    "fromMeters": 299,
    "toMeters": 301
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -6368,11 +6259,6 @@
    "fromMeters": 299,
    "toMeters": 301
   },
-  "restriction": {
-   "surfaces": [
-    "dirt"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -6561,9 +6447,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mile"
    ]
   },
   "restrictionText": "先行",
@@ -6763,14 +6646,6 @@
    "kind": "cornerN",
    "n": 3
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ],
-   "venues": [
-    "东京"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -6833,11 +6708,6 @@
    "fromPct": 50,
    "toPct": 55
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -6890,11 +6760,6 @@
   "condition": {
    "kind": "finalCorner",
    "part": "laterHalf"
-  },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -7034,12 +6899,6 @@
    "withinPct": [
     0,
     50
-   ]
-  },
-  "restriction": {
-   "distanceTypes": [
-    "short",
-    "mile"
    ]
   },
   "conditionalPosition": true,
@@ -7301,12 +7160,6 @@
   "restriction": {
    "tactics": [
     "sashi"
-   ],
-   "distanceTypes": [
-    "long"
-   ],
-   "venues": [
-    "中山"
    ]
   },
   "restrictionText": "差行",
@@ -7466,11 +7319,6 @@
    "phase": 2,
    "part": "laterHalf"
   },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
-  },
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
   "fetchedAt": "2026-10-24"
@@ -7527,11 +7375,6 @@
     50
    ]
   },
-  "restriction": {
-   "distances": [
-    2200
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -7583,12 +7426,6 @@
    "kind": "distanceRate",
    "fromPct": 50,
    "toPct": 51
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile",
-    "mid"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -7763,11 +7600,6 @@
   "condition": {
    "kind": "finalStraight"
   },
-  "restriction": {
-   "tactics": [
-    "oikomi"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -7821,14 +7653,6 @@
    "kind": "distanceRate",
    "fromPct": 40,
    "toPct": 41
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ],
-   "surfaces": [
-    "turf"
-   ]
   },
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -8233,12 +8057,6 @@
    "phase": 3,
    "spurt": true
   },
-  "restriction": {
-   "distanceTypes": [
-    "short",
-    "mile"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -8348,11 +8166,6 @@
    "withinPct": [
     50,
     100
-   ]
-  },
-  "restriction": {
-   "distanceTypes": [
-    "long"
    ]
   },
   "conditionalPosition": true,
@@ -8482,15 +8295,6 @@
    "kind": "distanceLeft",
    "fromMeters": 999,
    "toMeters": 1001
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile",
-    "mid"
-   ],
-   "surfaces": [
-    "turf"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -8840,9 +8644,6 @@
    "tactics": [
     "sashi"
    ],
-   "distanceTypes": [
-    "mid"
-   ],
    "surfaces": [
     "turf"
    ]
@@ -8912,10 +8713,6 @@
    "tactics": [
     "senko"
    ],
-   "distanceTypes": [
-    "mid",
-    "long"
-   ],
    "surfaces": [
     "turf"
    ]
@@ -8969,12 +8766,6 @@
   "condition": {
    "kind": "phase",
    "phase": 1
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid",
-    "long"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -9129,9 +8920,6 @@
    "part": "firstHalf"
   },
   "restriction": {
-   "tactics": [
-    "nige"
-   ],
    "distanceTypes": [
     "mid",
     "long"
@@ -9167,9 +8955,6 @@
    "part": "firstHalf"
   },
   "restriction": {
-   "tactics": [
-    "nige"
-   ],
    "distanceTypes": [
     "mid",
     "long"
@@ -9318,9 +9103,6 @@
    "tactics": [
     "senko",
     "sashi"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "先行",
@@ -10346,21 +10128,6 @@
     "senko",
     "sashi"
    ],
-   "surfaces": [
-    "turf"
-   ],
-   "venues": [
-    "阪神",
-    "东京",
-    "福岛",
-    "函馆",
-    "京都",
-    "小仓",
-    "新潟",
-    "札幌",
-    "中京",
-    "中山"
-   ],
    "distanceMin": 2000
   },
   "restrictionText": "差马",
@@ -10538,9 +10305,6 @@
   "restriction": {
    "distanceTypes": [
     "mile"
-   ],
-   "surfaces": [
-    "turf"
    ]
   },
   "restrictionText": "英里",
@@ -11141,9 +10905,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "surfaces": [
-    "turf"
    ]
   },
   "restrictionText": "逃马",
@@ -12933,10 +12694,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "short",
-    "mile"
    ]
   },
   "restrictionText": "先行",
@@ -13170,9 +12927,6 @@
   "restriction": {
    "distanceTypes": [
     "mile"
-   ],
-   "surfaces": [
-    "turf"
    ]
   },
   "restrictionText": "英里",
@@ -13578,11 +13332,6 @@
    "seconds": 10,
    "base": "start"
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容2)",
@@ -13817,9 +13566,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "先行",
@@ -13876,11 +13622,6 @@
    "kind": "elapsedSec",
    "seconds": 5,
    "base": "start"
-  },
-  "restriction": {
-   "distances": [
-    2000
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -14046,9 +13787,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "追马",
@@ -14113,9 +13851,6 @@
   "restriction": {
    "distanceTypes": [
     "mid"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "中距离",
@@ -14536,12 +14271,6 @@
   "restriction": {
    "distanceTypes": [
     "mid"
-   ],
-   "venues": [
-    "东京"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "中距离",
@@ -14996,9 +14725,6 @@
   "restriction": {
    "tactics": [
     "sashi"
-   ],
-   "venues": [
-    "东京"
    ]
   },
   "restrictionText": "差行",
@@ -15304,9 +15030,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "venues": [
-    "京都"
    ]
   },
   "restrictionText": "差行",
@@ -16040,9 +15763,6 @@
    "distanceTypes": [
     "short",
     "mile"
-   ],
-   "venues": [
-    "东京"
    ]
   },
   "restrictionText": "短距离",
@@ -16466,9 +16186,6 @@
   "restriction": {
    "tactics": [
     "oikomi"
-   ],
-   "distances": [
-    2200
    ]
   },
   "restrictionText": "追马",
@@ -16546,9 +16263,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "distances": [
-    2000
    ]
   },
   "restrictionText": "追马",
@@ -17390,9 +17104,6 @@
   "restriction": {
    "distanceTypes": [
     "mid"
-   ],
-   "venues": [
-    "东京"
    ]
   },
   "restrictionText": "中距离",
@@ -17461,17 +17172,28 @@
    "kind": "finalCorner"
   },
   "restriction": {
-   "tactics": [
-    "sashi"
-   ],
-   "distanceTypes": [
-    "short",
-    "mile",
-    "mid",
-    "long"
-   ],
-   "venues": [
-    "东京"
+   "anyOf": [
+    {
+     "tactics": [
+      "sashi"
+     ],
+     "distanceTypes": [
+      "short",
+      "mile",
+      "long"
+     ],
+     "venues": [
+      "东京"
+     ]
+    },
+    {
+     "tactics": [
+      "sashi"
+     ],
+     "distanceTypes": [
+      "mid"
+     ]
+    }
    ]
   },
   "restrictionText": "差行",
@@ -17543,9 +17265,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "venues": [
-    "东京"
    ]
   },
   "restrictionText": "差行",
@@ -17707,12 +17426,20 @@
    "toPct": 100
   },
   "restriction": {
-   "venues": [
-    "阪神",
-    "隆尚"
-   ],
-   "distances": [
-    2200
+   "anyOf": [
+    {
+     "venues": [
+      "阪神"
+     ],
+     "distances": [
+      2200
+     ]
+    },
+    {
+     "venues": [
+      "隆尚"
+     ]
+    }
    ]
   },
   "wisdomScaled": true,
@@ -17739,15 +17466,6 @@
    "kind": "distanceRate",
    "fromPct": 50,
    "toPct": 100
-  },
-  "restriction": {
-   "venues": [
-    "阪神",
-    "隆尚"
-   ],
-   "distances": [
-    2200
-   ]
   },
   "wisdomScaled": true,
   "randomPosition": true,
@@ -17855,15 +17573,26 @@
    "kind": "raceStart"
   },
   "restriction": {
-   "distanceTypes": [
-    "mid"
-   ],
-   "venues": [
-    "阪神",
-    "隆尚"
-   ],
-   "distances": [
-    2200
+   "anyOf": [
+    {
+     "distanceTypes": [
+      "mid"
+     ],
+     "venues": [
+      "阪神"
+     ],
+     "distances": [
+      2200
+     ]
+    },
+    {
+     "distanceTypes": [
+      "mid"
+     ],
+     "venues": [
+      "隆尚"
+     ]
+    }
    ]
   },
   "restrictionText": "中距离",
@@ -17896,13 +17625,6 @@
   "restriction": {
    "distanceTypes": [
     "mid"
-   ],
-   "venues": [
-    "阪神",
-    "隆尚"
-   ],
-   "distances": [
-    2200
    ]
   },
   "restrictionText": "中距离",
@@ -17963,9 +17685,6 @@
   "restriction": {
    "tactics": [
     "sashi"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "差行",
@@ -20895,9 +20614,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "先行",
@@ -21071,9 +20787,6 @@
    "phase": 1
   },
   "restriction": {
-   "tactics": [
-    "nige"
-   ],
    "distanceTypes": [
     "long"
    ],
@@ -21119,9 +20832,6 @@
    "phase": 1
   },
   "restriction": {
-   "tactics": [
-    "nige"
-   ],
    "distanceTypes": [
     "long"
    ],
@@ -23852,9 +23562,6 @@
    "distanceTypes": [
     "mile",
     "mid"
-   ],
-   "surfaces": [
-    "dirt"
    ]
   },
   "restrictionText": "英里",
@@ -24175,8 +23882,7 @@
   "restriction": {
    "surfaces": [
     "dirt"
-   ],
-   "distanceMax": 1800
+   ]
   },
   "restrictionText": "泥地",
   "conditionalPosition": true,
@@ -24538,9 +24244,6 @@
    ],
    "distanceTypes": [
     "long"
-   ],
-   "venues": [
-    "中山"
    ]
   },
   "restrictionText": "长距离",
@@ -24849,9 +24552,6 @@
   "restriction": {
    "tactics": [
     "oikomi"
-   ],
-   "distanceTypes": [
-    "mile"
    ]
   },
   "restrictionText": "追马",
@@ -25424,8 +25124,7 @@
   "restriction": {
    "distanceTypes": [
     "mid"
-   ],
-   "distanceMax": 2400
+   ]
   },
   "restrictionText": "中距离",
   "conditionalPosition": true,
@@ -25612,9 +25311,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "先行",
@@ -26006,9 +25702,6 @@
   "restriction": {
    "tactics": [
     "sashi"
-   ],
-   "venues": [
-    "京都"
    ]
   },
   "restrictionText": "差行",
@@ -26373,9 +26066,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "short"
    ]
   },
   "restrictionText": "先行",
@@ -27128,9 +26818,6 @@
    "kind": "raceStart"
   },
   "restriction": {
-   "surfaces": [
-    "dirt"
-   ],
    "dirtGrade": true
   },
   "restrictionText": "泥地",
@@ -27501,8 +27188,7 @@
    ],
    "surfaces": [
     "dirt"
-   ],
-   "distanceMin": 1800
+   ]
   },
   "restrictionText": "先行",
   "wisdomScaled": true,
@@ -27689,9 +27375,6 @@
    "tactics": [
     "senko",
     "sashi"
-   ],
-   "surfaces": [
-    "dirt"
    ]
   },
   "restrictionText": "先行",
@@ -27983,11 +27666,6 @@
    "kind": "slopeExit",
    "direction": "downhill",
    "fromPhase": 1
-  },
-  "restriction": {
-   "venues": [
-    "东京"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -28327,11 +28005,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -28655,9 +28328,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "先行",
@@ -28891,11 +28561,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -29050,12 +28715,6 @@
    "phase": 0,
    "part": "laterHalf"
   },
-  "restriction": {
-   "distanceTypes": [
-    "short",
-    "mile"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "randomPosition": true,
@@ -29111,11 +28770,6 @@
    "kind": "distanceRate",
    "fromPct": 45,
    "toPct": 55
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -29325,11 +28979,6 @@
     100
    ]
   },
-  "restriction": {
-   "venues": [
-    "中山"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -29386,9 +29035,6 @@
   "restriction": {
    "tactics": [
     "oikomi"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "追马",
@@ -29692,12 +29338,6 @@
   "restriction": {
    "tactics": [
     "nige"
-   ],
-   "distanceTypes": [
-    "mid"
-   ],
-   "venues": [
-    "东京"
    ]
   },
   "restrictionText": "逃马",
@@ -29916,9 +29556,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "surfaces": [
-    "dirt"
    ]
   },
   "restrictionText": "先行",
@@ -30072,11 +29709,6 @@
    "fromPct": 40,
    "toPct": 50
   },
-  "restriction": {
-   "surfaces": [
-    "dirt"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -30110,9 +29742,6 @@
   "restriction": {
    "anyOf": [
     {
-     "distanceTypes": [
-      "mid"
-     ],
      "venues": [
       "中山"
      ],
@@ -30154,15 +29783,6 @@
    "withinPct": [
     66.66666666666667,
     100
-   ]
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ],
-   "venues": [
-    "东京",
-    "中山"
    ]
   },
   "conditionalPosition": true,
@@ -30585,11 +30205,6 @@
    "kind": "distanceLeft",
    "fromMeters": 199,
    "toMeters": 201
-  },
-  "restriction": {
-   "distanceTypes": [
-    "short"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -31097,11 +30712,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -31194,9 +30804,6 @@
    ]
   },
   "restriction": {
-   "tactics": [
-    "nige"
-   ],
    "venues": [
     "中山"
    ]
@@ -31231,14 +30838,6 @@
    "withinPct": [
     40,
     100
-   ]
-  },
-  "restriction": {
-   "tactics": [
-    "nige"
-   ],
-   "venues": [
-    "中山"
    ]
   },
   "conditionalPosition": true,
@@ -31295,11 +30894,6 @@
   "condition": {
    "kind": "phase",
    "phase": 0
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -31445,11 +31039,6 @@
    "kind": "distanceRate",
    "fromPct": 40,
    "toPct": 50
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -31613,9 +31202,6 @@
   "restriction": {
    "tactics": [
     "nige"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "逃马",
@@ -31820,11 +31406,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -31947,11 +31528,6 @@
    "kind": "distanceLeft",
    "fromMeters": 349,
    "toMeters": 351
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -32173,9 +31749,6 @@
    "tactics": [
     "sashi",
     "oikomi"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "追马",
@@ -32241,9 +31814,6 @@
    "tactics": [
     "sashi",
     "oikomi"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "追马",
@@ -32297,11 +31867,6 @@
    "kind": "distanceRate",
    "fromPct": 50,
    "toPct": 100
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -32357,14 +31922,6 @@
   "condition": {
    "kind": "finalStraight"
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ],
-   "venues": [
-    "中山"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -32415,11 +31972,6 @@
   "condition": {
    "kind": "phaseAfter",
    "phase": 2
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -32473,11 +32025,6 @@
    "kind": "distanceRate",
    "fromPct": 45,
    "toPct": 50
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -32660,9 +32207,6 @@
   "restriction": {
    "tactics": [
     "sashi"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "差行",
@@ -32826,9 +32370,6 @@
    ],
    "distanceTypes": [
     "mile"
-   ],
-   "venues": [
-    "东京"
    ]
   },
   "restrictionText": "先行",
@@ -33018,11 +32559,6 @@
     100
    ]
   },
-  "restriction": {
-   "distances": [
-    2000
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -33080,11 +32616,6 @@
    "phase": 3,
    "spurt": true
   },
-  "restriction": {
-   "distanceTypes": [
-    "short"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -33133,11 +32664,6 @@
   "condition": {
    "kind": "phase",
    "phase": 1
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -33231,11 +32757,6 @@
    "fromPct": 50,
    "toPct": 51
   },
-  "restriction": {
-   "surfaces": [
-    "dirt"
-   ]
-  },
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
   "fetchedAt": "2026-10-24"
@@ -33285,11 +32806,6 @@
    "kind": "phase",
    "phase": 1,
    "part": "firstHalf"
-  },
-  "restriction": {
-   "surfaces": [
-    "dirt"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -33508,11 +33024,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -33538,9 +33049,6 @@
    "toPct": 100
   },
   "restriction": {
-   "tactics": [
-    "nige"
-   ],
    "distanceTypes": [
     "mid"
    ]
@@ -33576,9 +33084,6 @@
    "toPct": 100
   },
   "restriction": {
-   "tactics": [
-    "nige"
-   ],
    "distanceTypes": [
     "mid"
    ]
@@ -33825,11 +33330,6 @@
    "phase": 1,
    "part": "laterHalf"
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "randomPosition": true,
@@ -34018,9 +33518,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mid"
    ]
   },
   "restrictionText": "先行",
@@ -34207,11 +33704,6 @@
    "phase": 1,
    "part": "laterHalf"
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -34378,9 +33870,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mile"
    ]
   },
   "restrictionText": "先行",
@@ -34440,9 +33929,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mile"
    ]
   },
   "restrictionText": "先行",
@@ -34640,9 +34126,6 @@
   "restriction": {
    "distanceTypes": [
     "mid"
-   ],
-   "distances": [
-    2200
    ]
   },
   "restrictionText": "中距离",
@@ -34718,9 +34201,6 @@
    ],
    "distanceTypes": [
     "mid"
-   ],
-   "distances": [
-    2200
    ]
   },
   "restrictionText": "先行",
@@ -34941,9 +34421,6 @@
    "tactics": [
     "oikomi"
    ],
-   "distances": [
-    400
-   ],
    "basisDistance": true,
    "distanceMin": 1600,
    "distanceMax": 2500
@@ -34973,9 +34450,6 @@
   "restriction": {
    "tactics": [
     "oikomi"
-   ],
-   "distances": [
-    400
    ],
    "distanceMin": 1600,
    "distanceMax": 2500
@@ -35346,12 +34820,6 @@
    "distanceTypes": [
     "mile",
     "mid"
-   ],
-   "venues": [
-    "东京"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "英里",
@@ -35418,12 +34886,6 @@
   "restriction": {
    "tactics": [
     "sashi"
-   ],
-   "venues": [
-    "东京"
-   ],
-   "distances": [
-    2400
    ]
   },
   "restrictionText": "差行",
@@ -35777,9 +35239,6 @@
   "restriction": {
    "tactics": [
     "oikomi"
-   ],
-   "venues": [
-    "中山"
    ]
   },
   "restrictionText": "追马",
@@ -36237,10 +35696,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mile",
-    "mid"
    ]
   },
   "restrictionText": "先行",
@@ -36302,10 +35757,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mile",
-    "mid"
    ]
   },
   "restrictionText": "先行",
@@ -36510,8 +35961,7 @@
   "restriction": {
    "distanceTypes": [
     "long"
-   ],
-   "distanceMin": 3200
+   ]
   },
   "restrictionText": "长距离",
   "wisdomScaled": true,
@@ -37061,13 +36511,6 @@
    "tactics": [
     "senko",
     "sashi"
-   ],
-   "distanceTypes": [
-    "mile",
-    "mid"
-   ],
-   "surfaces": [
-    "turf"
    ]
   },
   "restrictionText": "先行",
@@ -37370,9 +36813,6 @@
     {
      "distanceTypes": [
       "mid"
-     ],
-     "surfaces": [
-      "turf"
      ],
      "abroad": false
     },
@@ -37756,14 +37196,6 @@
    "kind": "distanceLeft",
    "fromMeters": 0,
    "toMeters": 400
-  },
-  "restriction": {
-   "tactics": [
-    "sashi"
-   ],
-   "distanceTypes": [
-    "mid"
-   ]
   },
   "prereq": {
    "requiresFirstBlock": true
@@ -38625,9 +38057,6 @@
     "senko",
     "oikomi"
    ],
-   "distanceTypes": [
-    "mid"
-   ],
    "distanceMin": 2000,
    "distanceMax": 2500
   },
@@ -38719,10 +38148,6 @@
    "tactics": [
     "senko",
     "sashi"
-   ],
-   "distanceTypes": [
-    "mile",
-    "mid"
    ]
   },
   "restrictionText": "差马",
@@ -38856,11 +38281,6 @@
     100
    ]
   },
-  "restriction": {
-   "venues": [
-    "中山"
-   ]
-  },
   "prereq": {
    "counters": {
     "all": {
@@ -38984,11 +38404,6 @@
    "phase": 1,
    "part": "firstHalf"
   },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -39047,11 +38462,6 @@
    "fromPct": 50,
    "toPct": 100
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "prereq": {
    "counters": {
     "laterHalf": {
@@ -39082,14 +38492,20 @@
    "toPct": 55
   },
   "restriction": {
-   "distanceTypes": [
-    "mile"
-   ],
-   "venues": [
-    "中山"
-   ],
-   "distances": [
-    2500
+   "anyOf": [
+    {
+     "venues": [
+      "中山"
+     ],
+     "distances": [
+      2500
+     ]
+    },
+    {
+     "distanceTypes": [
+      "mile"
+     ]
+    }
    ]
   },
   "conditionalPosition": true,
@@ -39114,17 +38530,6 @@
    "kind": "distanceRate",
    "fromPct": 45,
    "toPct": 55
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mile"
-   ],
-   "venues": [
-    "中山"
-   ],
-   "distances": [
-    2500
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -39246,12 +38651,6 @@
   "restriction": {
    "tactics": [
     "senko"
-   ],
-   "distanceTypes": [
-    "mile"
-   ],
-   "surfaces": [
-    "turf"
    ]
   },
   "restrictionText": "先行",
@@ -39420,21 +38819,6 @@
    "tactics": [
     "senko",
     "sashi"
-   ],
-   "surfaces": [
-    "turf"
-   ],
-   "venues": [
-    "阪神",
-    "东京",
-    "福岛",
-    "函馆",
-    "京都",
-    "小仓",
-    "新潟",
-    "札幌",
-    "中京",
-    "中山"
    ]
   },
   "restrictionText": "差马",
@@ -39489,11 +38873,6 @@
    "kind": "phase",
    "phase": 1,
    "part": "laterHalf"
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -39651,11 +39030,6 @@
    "fromPct": 50,
    "toPct": 51
   },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -39808,14 +39182,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "long"
-   ],
-   "venues": [
-    "京都"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -39935,11 +39301,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -39990,11 +39351,6 @@
   "condition": {
    "kind": "cornerN",
    "n": 3
-  },
-  "restriction": {
-   "distances": [
-    2400
-   ]
   },
   "conditionalPosition": true,
   "wisdomScaled": true,
@@ -40051,9 +39407,6 @@
   "restriction": {
    "distanceTypes": [
     "mid"
-   ],
-   "venues": [
-    "东京"
    ]
   },
   "conditionalPosition": true,
@@ -40171,9 +39524,6 @@
    "tactics": [
     "nige",
     "senko"
-   ],
-   "distanceTypes": [
-    "short"
    ]
   },
   "restrictionText": "逃马",
@@ -40237,12 +39587,6 @@
    "withinPct": [
     16.666666666666668,
     66.66666666666667
-   ]
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid",
-    "long"
    ]
   },
   "conditionalPosition": true,
@@ -40414,14 +39758,6 @@
     100
    ]
   },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
-   ],
-   "venues": [
-    "中山"
-   ]
-  },
   "conditionalPosition": true,
   "wisdomScaled": true,
   "source": "BWIKI 速查表 + 触发代码(模块:技能数据库内容)",
@@ -40479,11 +39815,6 @@
    "withinPct": [
     66.66666666666667,
     100
-   ]
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid"
    ]
   },
   "conditionalPosition": true,
@@ -40696,12 +40027,6 @@
    "withinPct": [
     66.66666666666667,
     100
-   ]
-  },
-  "restriction": {
-   "distanceTypes": [
-    "mid",
-    "long"
    ]
   },
   "conditionalPosition": true,

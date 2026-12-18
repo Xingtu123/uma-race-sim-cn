@@ -4,6 +4,12 @@
   color: #17372c;
 }
 
+.toolbox-bar--home {
+  background: #fcf5eb;
+  border-color: #d7e2ca;
+  color: #124620;
+}
+
 .toolbox-bar-inner {
   display: flex;
   justify-content: space-between;
@@ -13,6 +19,19 @@
   min-height: 64px;
   margin-inline: auto;
 }
+
+.toolbox-bar--home .toolbox-bar-inner { width: min(1440px, calc(100% - 48px)); }
+
+.toolbox-emblem {
+  display: block;
+  width: 43px;
+  height: auto;
+  flex: none;
+  mix-blend-mode: multiply;
+  mask-image: radial-gradient(ellipse, black 64%, transparent 97%);
+}
+
+.toolbox-brand { font-size: 19px; }
 
 .toolbox-brand, .toolbox-back {
   display: inline-flex;
@@ -33,10 +52,16 @@
 .toolbox-brand:hover { color: #246a50; }
 .toolbox-main:focus { outline: none; }
 
+.toolbox-main--home {
+  min-height: calc(100vh - 65px);
+  padding-block: 16px 36px;
+  background: #fcf5eb;
+}
+
 .toolbox-home {
-  width: min(1200px, calc(100% - 48px));
-  margin: 28px auto 56px;
-  color: #17372c;
+  width: min(1440px, calc(100% - 48px));
+  margin-inline: auto;
+  color: #103e1e;
 }
 
 .toolbox-hero {
@@ -44,64 +69,78 @@
   isolation: isolate;
   display: flex;
   align-items: center;
-  min-height: 420px;
-  padding: clamp(28px, 6vw, 76px);
-  border-radius: 22px;
-  background: #17372c url('./assets/toolbox-racecourse.jpg') 65% 38% / cover no-repeat;
-  color: #fcfff8;
+  min-height: clamp(300px, 30vw, 438px);
+  padding: 44px clamp(32px, 5vw, 76px);
+  border-radius: 32px;
+  background: radial-gradient(ellipse at 24% 45%, #fff9e9 15%, #f0f4dc 56%, #d9eed0 100%);
   overflow: hidden;
 }
 
-.toolbox-hero::before {
-  content: '';
+.toolbox-hero-art {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 auto;
+  width: 64%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  mask-image: linear-gradient(90deg, transparent, black 22%);
   z-index: -1;
-  background: linear-gradient(90deg, #10291ff5, #10291fc2 36%, #10291f20 84%);
 }
 
-.toolbox-hero-copy { width: min(100%, 560px); }
+.toolbox-hero-copy { position: relative; }
+.toolbox-hero-copy::before {
+  content: '';
+  position: absolute;
+  width: 58px;
+  height: 39px;
+  top: -29px;
+  left: -22px;
+  background: url('./assets/trainer-guide/rays.webp') center / contain no-repeat;
+  mix-blend-mode: multiply;
+  mask-image: radial-gradient(ellipse, black 53%, transparent 74%);
+  pointer-events: none;
+}
 .toolbox-hero-copy h1 {
-  margin: 8px 0 13px;
-  font-size: clamp(36px, 5.5vw, 72px);
-  letter-spacing: .02em;
+  margin: 0 0 14px;
+  font-size: clamp(40px, 5.6vw, 84px);
+  font-weight: 900;
   line-height: 1.13;
 }
 
 .toolbox-hero-copy p {
-  color: #e4eee6;
-  font-size: clamp(15px, 1.8vw, 19px);
-  line-height: 1.65;
+  font-size: clamp(15px, 1.7vw, 25px);
+  font-weight: 650;
+  line-height: 1.55;
   margin: 0;
-}
-
-.toolbox-hero-copy .toolbox-edition {
-  color: #d1ebbc;
-  letter-spacing: .18em;
-  font-size: 13px;
-  font-weight: 700;
 }
 
 .toolbox-launch {
   display: inline-flex;
   align-items: center;
   gap: 16px;
-  margin-top: 27px;
-  padding: 12px 18px;
-  border-radius: 9px;
-  background: #d6f2bd;
-  color: #143322;
+  margin-top: 28px;
+  padding: 12px clamp(20px, 3vw, 38px);
+  border-radius: 999px;
+  background: #08783b;
+  color: #fffdf6;
   text-decoration: none;
-  font-weight: 750;
+  font-weight: 800;
+  font-size: clamp(17px, 2vw, 29px);
 }
 
-.toolbox-launch:hover { background: #e7fad7; }
-.toolbox-directory { margin-top: 34px; }
-.toolbox-directory h2 { margin: 0 0 14px; font-size: 23px; }
+.toolbox-launch:hover { background: #076431; }
+.toolbox-directory { margin-top: 22px; }
+.toolbox-directory h2 {
+  margin: 0 0 14px 8px;
+  padding-left: 13px;
+  border-left: 7px solid #168447;
+  font-size: clamp(24px, 3vw, 38px);
+  line-height: 1.1;
+}
 
 .toolbox-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 435px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   padding: 0;
   margin: 0;
@@ -111,60 +150,67 @@
 .toolbox-tile {
   display: grid;
   height: 100%;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 43%) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding: 18px 21px;
-  border: 1px solid #dbe3db;
-  border-radius: 14px;
-  background: #fdfdf9;
-  color: inherit;
+  gap: clamp(8px, 1.3vw, 21px);
+  min-height: clamp(110px, 13vw, 174px);
+  padding: 4px clamp(12px, 1.7vw, 22px) 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background: var(--tile-background);
+  color: #103e1e;
   text-decoration: none;
 }
 
-a.toolbox-tile:hover { background: #f3f8ef; border-color: #94b29a; }
-.toolbox-tile--reserved {
-  min-height: 84px;
-  border-style: dashed;
-  background: transparent;
-  color: #4b6457;
-}
-.toolbox-tile h3 { font-size: 18px; margin: 0 0 5px; }
-.toolbox-tile p { margin: 0; color: #4b6457; line-height: 1.55; }
-.toolbox-tile-arrow { color: #246a50; font-size: 22px; }
+.toolbox-tile--course { --tile-background: #e3f7d7; }
+.toolbox-tile--competition { --tile-background: #fbe8db; }
+.toolbox-tile--race { --tile-background: #e5e6fb; }
+.toolbox-tile--carat { --tile-background: #fbf5cc; }
+.toolbox-tile:hover { border-color: #869e79; }
 
-.toolbox-track-mark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  aspect-ratio: 1;
-  flex: none;
-  border-radius: 9px;
-  background: #e3efdf;
-  color: #246850;
+.toolbox-tile-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  mask-image: linear-gradient(90deg, transparent, black 3% 97%, transparent),
+    linear-gradient(transparent, black 4% 96%, transparent);
+  mask-composite: intersect;
 }
 
-.toolbox-tile .toolbox-track-mark { width: 46px; }
-.toolbox-track-mark::before {
-  content: '';
-  width: 55%;
-  height: 29%;
-  border: 3px double currentColor;
-  border-radius: 50px;
-  transform: rotate(-30deg);
+.toolbox-tile-copy {
+  padding-left: clamp(9px, 1.4vw, 20px);
+  border-left: 1px solid #638d71;
 }
+.toolbox-tile h3 {
+  margin: 0 0 5px;
+  font-size: clamp(19px, 2.65vw, 39px);
+  font-weight: 850;
+  line-height: 1.16;
+}
+.toolbox-tile p { margin: 0; color: #233d2c; font-size: clamp(13px, 1.28vw, 18px); line-height: 1.5; }
+.toolbox-tile-arrow { color: #08783b; font-size: clamp(20px, 2.4vw, 34px); font-weight: 700; }
 
 .toolbox-bar a:focus-visible, .toolbox-home a:focus-visible {
   outline: 2px solid #4c9a6a;
   outline-offset: 3px;
 }
 
-@media (max-width: 620px) {
-  .toolbox-bar-inner, .toolbox-home { width: calc(100% - 28px); }
-  .toolbox-home { margin-top: 14px; }
-  .toolbox-hero { min-height: 340px; border-radius: 15px; background-position: 72% center; }
-  .toolbox-hero::before { background: linear-gradient(90deg, #10291fee, #10291f8a); }
-  .toolbox-directory { margin-top: 24px; }
-  .toolbox-tile { padding: 14px; gap: 11px; }
-  .toolbox-tile .toolbox-track-mark { width: 36px; }
+@media (max-width: 740px) {
+  .toolbox-bar--home .toolbox-bar-inner, .toolbox-bar-inner, .toolbox-home { width: calc(100% - 28px); }
+  .toolbox-main--home { padding-top: 12px; }
+  .toolbox-hero { display: grid; min-height: 0; padding: 0; border-radius: 20px; }
+  .toolbox-hero-copy { grid-row: 1; padding: 28px 20px 12px; text-align: center; }
+  .toolbox-hero-copy::before { display: none; }
+  .toolbox-hero-copy h1 { margin-bottom: 8px; font-size: clamp(32px, 8vw, 53px); }
+  .toolbox-launch { margin-top: 14px; }
+  .toolbox-hero-art {
+    position: static;
+    width: 100%;
+    height: auto;
+    max-height: 295px;
+    object-position: center bottom;
+    mask-image: linear-gradient(transparent, black 15%);
+  }
+  .toolbox-list { grid-template-columns: 1fr; gap: 10px; }
+  .toolbox-tile { grid-template-columns: minmax(0, 30%) minmax(0, 1fr) auto; border-radius: 18px; }
 }

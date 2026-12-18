@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AblationReport, AblationRow, ConditionalRates } from '@uma-race-sim/analysis';
-import { isPositiveRecovery, type Course, type SimResult } from '@uma-race-sim/engine';
+import { hasStartingPassives, isFieldOnly, isPositiveRecovery, type RunnerConfig, type Course, type SimResult } from '@uma-race-sim/engine';
 import { ActivationPosition } from './ActivationPosition';
 import { SkillBadge } from './SkillBadge';
 import { SKILLS, describeCondition, describeEffects, describePrereq, describeRestriction, describeUndetermined, precisionDetail, precisionLabel, skillsForIds } from '../lib/sim';
@@ -15,6 +15,7 @@ interface Props {
   soloRows: ReadonlyMap<string, AblationRow>;
   groupSteps: ReadonlyMap<string, TrialSkillStep>;
   course: Course;
+  runner?: RunnerConfig;
   trajectory: Pick<SimResult, 'x' | 't'>;
   manualPositions: ReadonlyMap<string, number>;
   chosenPositions: ReadonlyMap<string, number>;
@@ -28,7 +29,7 @@ interface Props {
 }
 
 export function AblationTable({
-  report, soloRows, groupSteps, course, trajectory, manualPositions, chosenPositions, skillOrder, disabledSkillIds, onSkillToggle,
+  report, soloRows, groupSteps, course, runner, trajectory, manualPositions, chosenPositions, skillOrder, disabledSkillIds, onSkillToggle,
   characterGold, conditionalRates, onEvolutionSelect, onPositionChange,
 }: Props): JSX.Element {
   const order = report.rows;
@@ -120,7 +121,7 @@ export function AblationTable({
         <tbody>
           {rowIds.map(id => {
             const r = rowById.get(id);
-            const skill = SKILLS.find(s => s.id === id);
+            const skill = runner?.skills.find(s => s.id === id) ?? SKILLS.find(s => s.id === id);
             const idx = skillOrder.indexOf(id) + 1;
             const disabled = disabledSkillIds.includes(id);
             const toggle = skill === undefined ? null : (
@@ -159,8 +160,9 @@ export function AblationTable({
             const openFiring = expanded === `${r.skillId}#f`;
             const body = step?.body ?? r.expectedBody ?? r.deltaBody;
             const firingSum = multi ? r.firingSamples!.reduce((a, f) => a + f.deltaBody, 0) : 0;
+            const fieldOnly = skill !== undefined && isFieldOnly(skill);
             const isPassiveRaceStart =
-              skill !== undefined && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') && skill.condition.kind === 'raceStart';
+              skill !== undefined && hasStartingPassives(skill) && skill.condition.kind === 'raceStart';
             const need = skill !== undefined ? describeRestriction(skill) : '';
             const cond = skill !== undefined ? describeUndetermined(skill) : '';
             const manualMeter = manualPositions.get(r.skillId);
@@ -255,7 +257,8 @@ export function AblationTable({
                   <td className="left">
                     {skill !== undefined ? (
                       <>
-                        <div>{describeCondition(skill.condition)}</div>
+                        <div>{skill.hpPercentAtMost !== undefined ? '剩余体力 ≤ 30%' :
+                          skill.fieldOnly ? '同场条件' : describeCondition(skill.condition)}</div>
                         <div className="meta">{describeEffects(skill)}</div>
                       </>
                     ) : (
@@ -276,7 +279,7 @@ export function AblationTable({
                             : manualMeter === undefined
                               ? `${Math.round(r.activatedAtMeter)}m`
                               : <span title={`指定 ${manualMeter}m，显示首次到达或越过该位置的模拟帧。`}>{r.activatedAtMeter.toFixed(2)}m</span>}
-                    {skill !== undefined && skill.precision !== 'unsupported' && r.applicable && !isPassiveRaceStart && (
+                    {skill !== undefined && skill.precision !== 'unsupported' && r.applicable && !isPassiveRaceStart && !fieldOnly && (
                       <ActivationPosition
                         course={course}
                         skill={skill}
@@ -286,8 +289,8 @@ export function AblationTable({
                       />
                     )}
                   </td>
-                  <td className={!r.applicable ? '' : body > 0 ? 'pos' : 'neg'}>
-                    {!r.applicable ? (
+                  <td className={!r.applicable || fieldOnly ? '' : body > 0 ? 'pos' : 'neg'}>
+                    {fieldOnly ? <span className="meta">比赛模拟中估算</span> : !r.applicable ? (
                       <span className="meta" title={cond !== '' ? `临场条件:${cond} —— 不能保证 100% 发动,按 0 计` : undefined}>—</span>
                     ) : step !== undefined ? (
                       <>

@@ -4,6 +4,7 @@ import { CharacterPicker } from './CharacterPicker';
 import { CompetitionInheritance } from './CompetitionInheritance';
 import { CompetitionPedigree } from './CompetitionPedigree';
 import { SkillBadge } from './SkillBadge';
+import { gachaAvatarFor } from '../lib/characterMedia';
 import { findCharacter, findInheritedUnique, skillBranches } from '../lib/characters';
 import {
   COMPETITION_TACTICS, SUPPORT_BY_ID, SUPPORT_CARDS, SUPPORT_TYPES, SUPPORT_TYPE_ORDER, competitionCharacterLink,
@@ -23,10 +24,6 @@ const ASSESSMENT_LABELS = {
 } as const;
 
 const cardImages = import.meta.glob('../assets/support-cards/*.jpg', {
-  eager: true, query: '?inline', import: 'default',
-}) as Record<string, string>;
-
-const gachaAvatars = import.meta.glob('../assets/competition-avatars/*.webp', {
   eager: true, query: '?inline', import: 'default',
 }) as Record<string, string>;
 
@@ -221,7 +218,6 @@ export function CompetitionLineup({ competition, course, runners, active = true,
               <CharacterPicker selectedId={entrant.characterId} portrait={{
                 label: `出战位 ${index + 1}`,
                 wikiUrl: character === undefined ? undefined : competitionCharacterLink(character),
-                imageFor: id => gachaAvatars[`../assets/competition-avatars/${id}.webp`],
               }} onSelect={characterId => {
                 const supportIds = validSupportDeck(entrant.supportIds, characterId);
                 const supportAlternatives = validSupportAlternatives(entrant.supportAlternatives, supportIds, characterId);
@@ -314,7 +310,7 @@ export function CompetitionLineup({ competition, course, runners, active = true,
               <CompetitionInheritance selected={entrant.inheritanceIds}
                 pedigree={<CompetitionPedigree trainee={entrant.characterId} inherited={entrant.inheritanceIds}
                   choices={entrant.pedigree ?? {}}
-                  portrait={id => gachaAvatars[`../assets/competition-avatars/${id}.webp`]}
+                  portrait={gachaAvatarFor}
                   onConfirm={(pedigree, cards) => update(index, current => ({
                     ...current, pedigree, inheritanceIds: inheritanceSlotsForPedigree(cards, current.inheritanceIds),
                   }))} />}

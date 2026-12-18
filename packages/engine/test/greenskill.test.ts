@@ -23,8 +23,8 @@ const byId = (id: string): SkillConfig => {
   return s;
 };
 
-/** 独行侠◎:速度 +80,无装配限制(数值锚点用) */
-const DOKKOU = byId('200271');
+/** 隔离属性公式，模拟已通过阵容判定的 +80 绿技能。独行侠本身另测。 */
+const SPEED80: SkillConfig = { ...byId('200271'), id: 'fixture-speed', precision: 'precise', name: '测试速度' };
 /** 七福即生:速度/耐力/力量 +80,但触发代码要求 post_number==7(临场条件)→ 默认不计 */
 const SHICHI = byId('105601211');
 /** 幸运7:速度/耐力/力量 +40,触发代码 random_lot==50&post_number==7(临场条件)→ 默认不计 */
@@ -40,9 +40,9 @@ const AUTUMN = byId('101702211');
 
 describe('常时被动(绿技能)并入起跑属性', () => {
   test('passiveBonusOf:技能被动与手动 greenBonus 合并', () => {
-    const runner = makeRunner({ skills: [DOKKOU, STAMINA80], greenBonus: { speed: 20 } });
+    const runner = makeRunner({ skills: [SPEED80, STAMINA80], greenBonus: { speed: 20 } });
     const p = passiveBonusOf(runner, nak);
-    expect(p.speed).toBe(100); // 独行侠◎ 80 + greenBonus 20
+    expect(p.speed).toBe(100); // 速度 80 + greenBonus 20
     expect(p.stamina).toBe(80); // 身为队伍的一员
   });
 
@@ -58,7 +58,7 @@ describe('常时被动(绿技能)并入起跑属性', () => {
   test('有效属性:绿加成先并入面板再过软上限,乘干劲(614tools ZP → E → mood)', () => {
     // 面板 2000,绿 +80 → 合计 2080 → 软上限 1640 → 绝好调 ×1.04 = 1705.6
     // 用东京2400(无门槛属性 → 赛道补正 ×1.0)隔离补正影响
-    const runner = makeRunner({ stats: { speed: 2000, stamina: 1200, power: 1200, guts: 1200, wisdom: 1200 }, skills: [DOKKOU] });
+    const runner = makeRunner({ stats: { speed: 2000, stamina: 1200, power: 1200, guts: 1200, wisdom: 1200 }, skills: [SPEED80] });
     expect(effectiveStatsOf(runner, tokyo).speed).toBeCloseTo(1640 * 1.04, 6);
     // 绿加成不吃干劲的判定面:若绿被干劲乘过,值会是 (2000×1.04 + 83.2) 过软上限 → 不同
     const runnerNormal = makeRunner({ ...runner, motivation: 'normal' as never });
@@ -80,7 +80,7 @@ describe('常时被动(绿技能)并入起跑属性', () => {
       distanceAptitude: 'S',
       surfaceAptitude: 'A',
       tactic: 'senko',
-      skills: [DOKKOU],
+      skills: [SPEED80],
     });
     const withG = simulate(nak, runner);
     const withoutG = simulate(nak, { ...runner, skills: [] });
@@ -90,9 +90,9 @@ describe('常时被动(绿技能)并入起跑属性', () => {
   test('常时被动不进入发动列表(图上无标记)', () => {
     const runner = makeRunner({
       stats: { speed: 2200, stamina: 1600, power: 1700, guts: 1200, wisdom: 1800 },
-      skills: [DOKKOU],
+      skills: [SPEED80],
     });
-    expect(simulate(nak, runner).activations.filter(a => a.skillId === DOKKOU.id).length).toBe(0);
+    expect(simulate(nak, runner).activations.filter(a => a.skillId === SPEED80.id).length).toBe(0);
   });
 });
 

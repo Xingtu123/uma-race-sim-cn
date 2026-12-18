@@ -1,4 +1,4 @@
-import { activationRegions, BODY_LENGTH_METERS, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
+import { activationRegions, BODY_LENGTH_METERS, hasStartingPassives, isFieldOnly, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, Region, RunnerConfig, SimOptions, SimResult, SkillConfig } from '@uma-race-sim/engine';
 
 /** 在满足区段全长上均匀取点，用于逐位置明细。 */
@@ -176,6 +176,8 @@ function quantileToMeter(spans: readonly Region[], u: number): number {
 
 // 这些固有在名次成立的情景下按首个规则位置发动。
 const fixedConditionalSkills = new Set([
+  // 普通与强化共用距离判定，不能独立抽样导致普通分支提前抢占发动。
+  ...['110531', '910531', '100911', '900911', '100421', '900421'].flatMap(id => [`${id}-b1`, `${id}-b2`]),
   '100101', '900101', '100201', '900201', '100511', '900511',
   '100681-b1', '100681-b2', '900681-b1', '900681-b2', '110201-b1', '110201-b2', '910201-b1', '910201-b2',
 ]);
@@ -246,7 +248,7 @@ export function ablate(
   // 马身差换算基准 = 末脚(冲刺)目标速度(614tools 口径)
   const endV = full.spurtTargetSpeed;
 
-  const applicableSkills = runner.skills.filter(s => s.precision !== 'unsupported' && skillApplicable(s, course, runner));
+  const applicableSkills = runner.skills.filter(s => s.precision !== 'unsupported' && !isFieldOnly(s) && skillApplicable(s, course, runner));
   const recoveryBaseline = applicableSkills.some(skill => skill.effects.some(isPositiveRecovery))
     ? new Set(applicableSkills.map(skill => skill.id)) : undefined;
   const totalBaselineTime = (options: SimOptions): number => recoveryBaseline === undefined
@@ -395,8 +397,8 @@ export function ablate(
     const applicable = skillApplicable(skill, course, runner);
     // 常时被动(绿技能):无发动点,常时生效(引擎已并入起跑属性),视为已发动
     const isPassiveRaceStart =
-      applicable && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') && skill.condition?.kind === 'raceStart';
-    const without = simulate(course, runner, { manualPositions, inertSkills: new Set([skill.id]), retainRecovery: true });
+      applicable && hasStartingPassives(skill) && skill.condition.kind === 'raceStart';
+    const without = isFieldOnly(skill) ? full : simulate(course, runner, { manualPositions, inertSkills: new Set([skill.id]), retainRecovery: true });
     const acts = full.activations.filter(a => a.skillId === skill.id);
     const deltaSec = without.finishTimeSec - full.finishTimeSec;
     const deltaMeter = deltaSec * endV;

@@ -279,7 +279,8 @@ export function inRegion(r: Region, x: number): boolean {
 }
 
 /** 可手动指定位置的几何区段。末脚状态和技能前提仍由模拟逐帧判定。 */
-export function manualActivationRegions(skill: Pick<SkillConfig, 'condition' | 'conditionalPosition'>, course: Course): readonly Region[] {
+export function manualActivationRegions(skill: Pick<SkillConfig, 'condition' | 'conditionalPosition' | 'hpPercentAtMost' | 'fieldOnly'>, course: Course): readonly Region[] {
+  if (skill.hpPercentAtMost !== undefined || skill.fieldOnly) return [];
   const { condition, conditionalPosition } = skill;
   if (condition.kind === 'elapsedSec' && (conditionalPosition !== true || condition.base !== 'start')) return [];
   return activationRegions(condition, course)

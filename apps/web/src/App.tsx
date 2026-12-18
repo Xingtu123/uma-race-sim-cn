@@ -10,7 +10,7 @@ import { MAX_SELECTED_SKILLS, buildRunner, findCourse, fmtSec, type UiConfig } f
 import { useSkillTrial } from './lib/useSkillTrial';
 import { defaultSavedConfig, readSavedConfig, toggleTrialSkill, writeSavedConfig } from './lib/savedConfig';
 import type { HintLevel } from './lib/skillPoints';
-import { availableTactic, baseSkillId, findCharacter, skillBranches } from './lib/characters';
+import { availableTactic, characterSkillSelection, findCharacter, replaceCharacterSkill } from './lib/characters';
 
 function signedBodies(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
@@ -58,28 +58,18 @@ export function App(): JSX.Element {
   const selectCharacter = (id: string | undefined): boolean => {
     if (id === config.characterId) return true;
     const card = findCharacter(id);
-    const owned = new Set(config.characterAddedSkillIds);
-    const manual = skillIds.filter(skillId => !owned.has(skillId));
-    const manualBases = new Set(manual.map(baseSkillId));
-    const gold = card?.gold.filter(group => !group.evolutions.some(route => manualBases.has(route))) ?? [];
-    const desired = [...(card?.unique ?? []), ...gold.map(group => group.id)].flatMap(skillBranches);
-    const added = [...new Set(desired)].filter(skillId => !manual.includes(skillId));
-    if (manual.length + added.length > MAX_SELECTED_SKILLS) return false;
-    changeConfig({ ...config, characterId: card?.id, characterAddedSkillIds: added, skillIds: [...manual, ...added] });
+    const selection = characterSkillSelection(card, config);
+    if (selection === undefined) return false;
+    changeConfig({ ...config, ...selection, characterId: card?.id });
     return true;
   };
 
   const selectEvolution = (goldId: string, nextBaseId: string): boolean => {
     const group = character?.gold.find(gold => gold.id === goldId);
     if (group === undefined || (nextBaseId !== goldId && !group.evolutions.includes(nextBaseId))) return false;
-    const family = new Set([group.id, ...group.evolutions]);
-    const first = skillIds.findIndex(id => family.has(baseSkillId(id)));
-    const nextSkills = skillIds.filter(id => !family.has(baseSkillId(id)));
-    const replacement = skillBranches(nextBaseId);
-    if (first < 0 || replacement.length === 0 || nextSkills.length + replacement.length > MAX_SELECTED_SKILLS) return false;
-    nextSkills.splice(first, 0, ...replacement);
-    const characterAddedSkillIds = (config.characterAddedSkillIds ?? []).filter(id => !family.has(baseSkillId(id)));
-    changeConfig({ ...config, skillIds: nextSkills, characterAddedSkillIds: [...characterAddedSkillIds, ...replacement] });
+    const selection = replaceCharacterSkill(group, nextBaseId, config);
+    if (selection === undefined) return false;
+    changeConfig({ ...config, ...selection });
     return true;
   };
 
@@ -258,7 +248,7 @@ export function App(): JSX.Element {
             </div>
             {calculating && <p className="note" role="status">正在更新技能收益…</p>}
             {report !== null ? (
-              <AblationTable key={course.id} report={report} course={course} trajectory={result} manualPositions={manualPositions}
+              <AblationTable runner={runner} key={course.id} report={report} course={course} trajectory={result} manualPositions={manualPositions}
                 soloRows={soloRows} groupSteps={groupSteps}
                 skillOrder={skillOrder} disabledSkillIds={disabledSkillIds} chosenPositions={chosenPositions}
                 onSkillToggle={id => setSavedConfig(current => ({

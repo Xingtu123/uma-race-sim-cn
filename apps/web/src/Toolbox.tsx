@@ -5,35 +5,52 @@ import { BatchRace } from './BatchRace';
 import { CaratPlanner } from './CaratPlanner';
 import { CompetitionPreview } from './CompetitionPreview';
 import { COMPETITION_HREF } from './lib/competition';
+import banner from './assets/trainer-guide/banner.webp';
+import emblem from './assets/trainer-guide/emblem.webp';
+import courseIllustration from './assets/trainer-guide/course.webp';
+import competitionIllustration from './assets/trainer-guide/competition.webp';
+import raceIllustration from './assets/trainer-guide/race.webp';
+import caratIllustration from './assets/trainer-guide/carat.webp';
 import './toolbox.css';
 
 interface Tool {
   readonly href: string;
   readonly title: string;
   readonly description: string;
+  readonly illustration: string;
+  readonly theme: 'course' | 'competition' | 'race' | 'carat';
   readonly Component: ComponentType;
 }
 
 const HOME = '#/';
+const SITE_TITLE = '训练员指南';
 const raceSimulator: Tool = {
   href: '#/tools/race-sim',
   title: '赛道模拟器',
-  description: '选择赛道、跑法和技能，查看发动位置、速度与体力曲线，比较技能的马身收益。',
+  description: '查看发动位置、速度与马身收益',
+  illustration: courseIllustration,
+  theme: 'course',
   Component: App,
 };
 const competitionPreview: Tool = {
   href: COMPETITION_HREF,
   title: '大赛预览',
-  description: '按赛事查看赛道和四跑法技能排行，搭配出战阵容与协助卡。',
+  description: '查看赛道、技能排行和阵容配卡',
+  illustration: competitionIllustration,
+  theme: 'competition',
   Component: CompetitionPreview,
 };
 const tools: readonly Tool[] = [raceSimulator, competitionPreview, {
-  href: '#/tools/batch-race', title: '批量多位马娘比赛模拟',
-  description: '在同一赛道下对照多套马娘配置的完赛用时与体力。',
+  href: '#/tools/batch-race', title: '比赛模拟',
+  description: '批量模拟比赛与胜率',
+  illustration: raceIllustration,
+  theme: 'race',
   Component: BatchRace,
 }, {
   href: '#/tools/carat-planner', title: '萝卜计算器',
-  description: '按国服卡池规划抽卡，查看活动收入、抽卡花费与剩余萝卜。',
+  description: '规划卡池、抽卡和萝卜预算',
+  illustration: caratIllustration,
+  theme: 'carat',
   Component: CaratPlanner,
 }];
 
@@ -46,10 +63,10 @@ function Home(): JSX.Element {
   return (
     <div className="toolbox-home">
       <section className="toolbox-hero" aria-labelledby="toolbox-title">
+        <img className="toolbox-hero-art" src={banner} alt="赛道旁的西野花和青云天空" width="911" height="453" />
         <div className="toolbox-hero-copy">
-          <p className="toolbox-edition">简中服</p>
-          <h1 id="toolbox-title">赛马娘工具箱</h1>
-          <p>选赛道，试技能，看体力和马身收益。</p>
+          <h1 id="toolbox-title">{SITE_TITLE}</h1>
+          <p>选赛道、试技能、配阵容、算萝卜</p>
           <a className="toolbox-launch" href={raceSimulator.href}>
             打开赛道模拟器 <span aria-hidden="true">→</span>
           </a>
@@ -61,9 +78,9 @@ function Home(): JSX.Element {
         <ul className="toolbox-list">
           {tools.map(tool => (
             <li key={tool.href}>
-              <a className="toolbox-tile" href={tool.href}>
-                <span className="toolbox-track-mark" aria-hidden="true" />
-                <div>
+              <a className={`toolbox-tile toolbox-tile--${tool.theme}`} href={tool.href}>
+                <img className="toolbox-tile-art" src={tool.illustration} alt="" />
+                <div className="toolbox-tile-copy">
                   <h3>{tool.title}</h3>
                   <p>{tool.description}</p>
                 </div>
@@ -71,7 +88,6 @@ function Home(): JSX.Element {
               </a>
             </li>
           ))}
-          <li className="toolbox-tile toolbox-tile--reserved" aria-hidden="true" />
         </ul>
       </section>
     </div>
@@ -87,7 +103,7 @@ export function Toolbox(): JSX.Element {
   const previousHash = useRef(hash);
 
   useEffect(() => {
-    document.title = activeTool === undefined ? '赛马娘工具箱' : `${activeTool.title} · 赛马娘工具箱`;
+    document.title = activeTool === undefined ? SITE_TITLE : `${activeTool.title} · ${SITE_TITLE}`;
     if (previousHash.current !== hash) {
       previousHash.current = hash;
       window.scrollTo(0, 0);
@@ -97,11 +113,11 @@ export function Toolbox(): JSX.Element {
 
   return (
     <>
-      <header className="toolbox-bar">
+      <header className={activeTool === undefined ? 'toolbox-bar toolbox-bar--home' : 'toolbox-bar'}>
         <div className="toolbox-bar-inner">
           <a className="toolbox-brand" href={HOME}>
-            <span className="toolbox-track-mark" aria-hidden="true" />
-            赛马娘工具箱
+            <img className="toolbox-emblem" src={emblem} width="81" height="65" alt="" />
+            {SITE_TITLE}
           </a>
           {activeTool !== undefined && (
             <nav aria-label="工具导航">
@@ -110,7 +126,7 @@ export function Toolbox(): JSX.Element {
           )}
         </div>
       </header>
-      <main ref={mainRef} tabIndex={-1} className="toolbox-main">
+      <main ref={mainRef} tabIndex={-1} className={activeTool === undefined ? 'toolbox-main toolbox-main--home' : 'toolbox-main'}>
         {activeTool === undefined ? <Home /> :
           activeTool === competitionPreview ? <CompetitionPreview eventId={eventId} /> : <activeTool.Component />}
       </main>

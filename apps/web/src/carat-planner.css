@@ -50,23 +50,25 @@
 .carat-assumptions { padding: 9px 12px; font-size: .85rem; }
 .carat-page summary { cursor: pointer; }
 .carat-reward { border-top: 1px solid #edf0ec; padding: 6px 0; font-size: .8rem; }
+.carat-activity-group { border-top: 1px solid #edf0ec; padding: 7px 0; }
+.carat-activity-group > summary { font-size: .86rem; font-weight: 600; }
+.carat-activity-group > summary small { color: var(--carat-muted); font-weight: 400; }
+.carat-activity-group > .carat-reward:first-of-type { margin-top: 7px; }
 .carat-reward summary { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
 .carat-reward summary > span:first-child { overflow-wrap: anywhere; }
 .carat-reward summary > span:first-child::before { content: '›'; margin-right: 4px; color: var(--carat-accent); }
 .carat-reward[open] summary > span:first-child::before { content: '⌄'; }
-.carat-reward summary > span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.carat-reward summary > span:last-child { flex: 0 0 auto; max-width: 55%; text-align: right; font-variant-numeric: tabular-nums; }
 .carat-reward small { color: var(--carat-muted); }
 .carat-reward .carat-fields { margin: 7px 0; }
-.carat-banner { overflow: hidden; }
+.carat-banner { overflow: hidden; background: #fff8df; }
+.carat-banner[data-budget-mode="skip"] { background: #f0f1f2; }
 .carat-banner-heading { display: flex; align-items: center; gap: 11px; min-height: 94px; padding: 10px 12px; background: #f3f7f0; }
 .carat-banner-heading h3 { margin: 2px 0 1px; font-size: clamp(1rem, 2vw, 1.25rem); }
 .carat-banner-heading p, .carat-meta { margin: 0; font-size: .78rem; color: var(--carat-muted); }
 .carat-meta b { padding: 2px 5px; margin-left: 4px; border-radius: 3px; color: #75450c; background: #faeccb; font-weight: 600; }
-.carat-art { flex: 0 0 auto; display: flex; align-items: center; }
-.carat-art img { display: block; height: 67px; width: 50px; object-fit: contain; border-radius: 5px; }
-.carat-art--character img { width: 52px; }
-.carat-art img + img { margin-left: -7px; }
-.carat-art > span { display: grid; place-items: center; width: 44px; height: 48px; border-radius: 9px; background: #e1ece3; color: #456d58; font-size: 1.35rem; }
+.carat-banner-image { width: clamp(136px, 22vw, 270px); flex: 0 0 auto; }
+.carat-banner-image img { display: block; width: 100%; height: auto; border-radius: 6px; }
 .carat-window { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px 6px; margin-left: auto; color: var(--carat-muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 .carat-balances { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
 .carat-balances th, .carat-balances td { padding: 8px 9px; border-bottom: 1px solid #edf0ec; white-space: nowrap; }
@@ -74,10 +76,11 @@
 .carat-balances th:first-child { text-align: left; padding-left: 12px; }
 .carat-balances td:last-child, .carat-balances th:last-child { padding-right: 12px; }
 .carat-balances tr:last-child td { font-weight: 700; }
+.carat-balances td.carat-planned-cost { white-space: normal; }
+.carat-free-discount { display: block; margin-top: 2px; font-size: .72rem; font-weight: 400; color: var(--carat-accent); }
 .carat-shortfall { color: #a82e25; font-weight: 700; }
 .carat-banner > .carat-shortfall { margin: 0 12px 8px; font-size: .85rem; }
 .carat-spend { padding: 10px 12px; }
-.carat-offset { color: var(--carat-muted); padding-bottom: 6px; }
 .carat-banner-details { border-top: 1px solid #edf0ec; padding: 8px 12px; font-size: .82rem; }
 .carat-banner-details .carat-fields { margin: 8px 0 0; }
 .carat-ledger { margin: 8px 0; padding: 0; list-style: none; }
@@ -101,6 +104,7 @@
   .carat-hero { padding: 14px; }
   .carat-hero p { font-size: .85rem; }
   .carat-banner-heading { gap: 6px; padding: 8px; }
-  .carat-art img { height: 48px; width: 36px; }
+  .carat-banner-heading:has(.carat-banner-image) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .carat-banner-image { grid-column: 1 / -1; width: min(100%, 270px); }
   .carat-meta, .carat-window { font-size: .69rem; }
 }

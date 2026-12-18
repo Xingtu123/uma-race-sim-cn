@@ -5,12 +5,17 @@ import { App } from '../src/App';
 
 vi.mock('../src/components/TrackBar', () => ({ TrackBar: () => null }));
 
-test('打开工具箱默认显示主页和赛道模拟器入口', () => {
+test('打开训练员指南默认显示主页和四个工具入口', () => {
   const html = renderToStaticMarkup(<Toolbox />);
-  expect(html).toContain('<h1 id="toolbox-title">赛马娘工具箱</h1>');
+  expect(html).toContain('<h1 id="toolbox-title">训练员指南</h1>');
   expect(html).toContain('href="#/tools/race-sim"');
   expect(html).toContain('href="#/tools/carat-planner"');
+  expect(html).toContain('href="#/tools/competition"');
   expect(html).toContain('<h3>赛道模拟器</h3>');
+  expect(html).toContain('href="#/tools/batch-race"');
+  expect(html).toContain('<h3>比赛模拟</h3>');
+  expect(html).not.toContain('#/tools/gallery');
+  expect(html).not.toContain('马娘美图');
   expect(html).not.toContain('重置配置');
 });
 

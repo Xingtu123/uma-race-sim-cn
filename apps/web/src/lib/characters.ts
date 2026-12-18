@@ -1,6 +1,6 @@
 import roster from '../../../../data/character-roster.json';
 import type { Tactic } from '@uma-race-sim/engine';
-import { SKILLS, skillsForIds, type SkillEntry } from './sim';
+import { MAX_SELECTED_SKILLS, SKILLS, skillsForIds, type SkillEntry } from './sim';
 
 export interface CharacterGoldSkill {
   readonly id: string;
@@ -54,6 +54,37 @@ export function availableTactic(tactic: Tactic, characterId: string | undefined)
 
 export function skillBranches(id: string): readonly string[] {
   return skillsByBaseId.get(id) ?? [];
+}
+
+interface CharacterSkillSelection {
+  readonly skillIds: readonly string[];
+  readonly characterAddedSkillIds?: readonly string[];
+}
+
+export function characterSkillSelection(card: CharacterCard | undefined, current: CharacterSkillSelection): CharacterSkillSelection | undefined {
+  const owned = new Set(current.characterAddedSkillIds);
+  const manual = current.skillIds.filter(id => !owned.has(id));
+  const manualBases = new Set(manual.map(baseSkillId));
+  const gold = card?.gold.filter(group => !group.evolutions.some(route => manualBases.has(route))) ?? [];
+  const desired = [...(card?.unique ?? []), ...gold.map(group => group.id)].flatMap(skillBranches);
+  const characterAddedSkillIds = [...new Set(desired)].filter(id => !manual.includes(id));
+  const skillIds = [...manual, ...characterAddedSkillIds];
+  return skillIds.length <= MAX_SELECTED_SKILLS ? { skillIds, characterAddedSkillIds } : undefined;
+}
+
+export function replaceCharacterSkill(group: CharacterGoldSkill | undefined, nextBaseId: string,
+  current: CharacterSkillSelection): CharacterSkillSelection | undefined {
+  if (group === undefined) return undefined;
+  const family = new Set([group.id, ...group.evolutions]);
+  if (!family.has(nextBaseId)) return undefined;
+  const inFamily = (id: string): boolean => family.has(baseSkillId(id));
+  const first = current.skillIds.findIndex(inFamily);
+  const skillIds = current.skillIds.filter(id => !inFamily(id));
+  const replacement = skillBranches(nextBaseId);
+  if (first < 0 || replacement.length === 0 || skillIds.length + replacement.length > MAX_SELECTED_SKILLS) return undefined;
+  skillIds.splice(first, 0, ...replacement);
+  const characterAddedSkillIds = current.characterAddedSkillIds?.filter(id => !inFamily(id)) ?? [];
+  return { skillIds, characterAddedSkillIds: [...characterAddedSkillIds, ...replacement] };
 }
 
 function normalize(value: string): string {

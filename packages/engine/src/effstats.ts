@@ -1,5 +1,6 @@
 import { MOTIVATION_WISDOM_MULT, STAT_SOFT_CAP } from './constants';
 import { restrictionSatisfied } from './restriction';
+import { hasStartingPassives } from './raceEffects';
 import type { Course, PassiveStat, RunnerConfig, Stats } from './types';
 
 /**
@@ -32,8 +33,9 @@ const STAT_LIST: readonly PassiveStat[] = ['speed', 'stamina', 'power', 'guts', 
 export function passiveBonusOf(runner: RunnerConfig, course?: Course, inert?: ReadonlySet<string>): Stats {
   const out: Record<PassiveStat, number> = { speed: 0, stamina: 0, power: 0, guts: 0, wisdom: 0 };
   for (const s of runner.skills) {
+    if (s.precision === 'unsupported' || s.fieldOnly || (s.straightCourseOnly && course?.corners.length !== 0)) continue;
     if (s.effects.length === 0 || s.condition?.kind !== 'raceStart') continue;
-    if (!s.effects.every(e => e.type === 'passive')) continue;
+    if (!hasStartingPassives(s)) continue;
     // 消融「只去掉效果」:绿技能按无效果处理(仍算持有/生效,不影响别的技能前提)
     if (inert?.has(s.id) === true) continue;
     // 带发动前提的被动(如「序盘发动技能数≥3」)加成在比赛中段才成立,起跑折算无法表达 → 不计入

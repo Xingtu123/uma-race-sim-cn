@@ -1,4 +1,5 @@
 import { restrictionSatisfied } from './restriction';
+import { hasStartingPassives } from './raceEffects';
 import type { ActivationCounter, FiredSkill, PrereqContext, SkillConfig, SkillPrereq } from './types';
 
 const GREAT_ESCAPE_SKILL_ID = '202051';
@@ -10,8 +11,9 @@ export function baseIdOf(id: string): string {
 
 /** 常时被动(绿技能)判定:纯 passive 且起跑即生效 */
 export function startingGreenSkills(runner: PrereqContext['runner'], course: PrereqContext['course']): SkillConfig[] {
-  return runner.skills.filter(skill => skill.precision !== 'unsupported' && skill.prereq === undefined &&
-    skill.condition.kind === 'raceStart' && skill.effects.length > 0 && skill.effects.every(e => e.type === 'passive') &&
+  return runner.skills.filter(skill => skill.precision !== 'unsupported' && !skill.fieldOnly &&
+    (!skill.straightCourseOnly || course.corners.length === 0) && skill.prereq === undefined &&
+    skill.condition.kind === 'raceStart' && hasStartingPassives(skill) &&
     (skill.restriction === undefined || restrictionSatisfied(skill.restriction, runner, course)));
 }
 
@@ -39,7 +41,7 @@ export function counterValue(k: ActivationCounter, ctx: PrereqContext): number {
       // 只数当前赛道/环境下真正生效的绿技能
       return startingGreenSkills(runner, course).length;
     case 'heir':
-      return runner.skills.filter(s => s.rarity === 'uniqueHeir').length;
+      return new Set(runner.skills.filter(s => s.rarity === 'uniqueHeir').map(s => baseIdOf(s.id))).size;
   }
 }
 

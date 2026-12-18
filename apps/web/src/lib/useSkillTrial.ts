@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ConditionalRates } from '@uma-race-sim/analysis';
-import { simulate, skillApplicable, type Course, type RunnerConfig } from '@uma-race-sim/engine';
+import { selectAlternative, simulate, skillApplicable, type Course, type RunnerConfig } from '@uma-race-sim/engine';
 import { skillsForIds } from './sim';
 import { analyzeSkillTrial, type SkillTrialAnalysis, type SkillTrialAnalysisInput } from './skillTrialAnalysis';
 import SkillTrialWorker from './skillTrial.worker?worker&inline';
@@ -13,7 +13,7 @@ export function useSkillTrial(
   disabledSkillIds: readonly string[],
   conditionalRates?: ConditionalRates,
 ) {
-  const selectedSkills = useMemo(() => skillsForIds(skillIds), [skillIds]);
+  const selectedSkills = useMemo(() => skillsForIds(skillIds).map(s => selectAlternative(s, course, baseRunner)), [skillIds, course, baseRunner]);
   const enabledSkills = useMemo(() => selectedSkills.filter(skill => !disabledSkillIds.includes(skill.id)),
     [selectedSkills, disabledSkillIds]);
   const runner = useMemo(() => ({

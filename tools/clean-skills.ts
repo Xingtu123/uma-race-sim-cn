@@ -1601,7 +1601,9 @@ for (const [id, e] of rowsById) {
         source: isEvolution
           ? 'BWIKI 速查表 + 触发代码(模块:技能数据库内容2)'
           : 'BWIKI 速查表 + 触发代码(模块:技能数据库内容)',
-        textRestrictionObj,
+        // 双判定的全文会包含强化条件，不能将其补到另一档。各档各读自己的触发代码。
+        textRestrictionObj: multiB && !lua.condition_2?.includes('is_activate_other_skill_detail==1')
+          ? undefined : textRestrictionObj,
         restrictionText: restrictionBase !== '' && restrictionBase !== '通用' ? restrictionBase : undefined,
       });
       if (reasons.length > 0) review.push({ id: skill.id, page: e.page, reasons: [...reasons, ...info] });
