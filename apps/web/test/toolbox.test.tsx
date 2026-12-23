@@ -11,7 +11,10 @@ test('打开训练员指南默认显示主页和四个工具入口', () => {
   expect(html).toContain('href="#/tools/race-sim"');
   expect(html).toContain('href="#/tools/carat-planner"');
   expect(html).toContain('href="#/tools/competition"');
-  expect(html).toContain('<h3>赛道模拟器</h3>');
+  expect(html).toContain('<h3>赛道模拟</h3>');
+  expect(html).toContain('<h3>萝卜计算</h3>');
+  expect(html).toContain('打开赛道模拟');
+  expect(html).not.toMatch(/赛道模拟器|萝卜计算器/);
   expect(html).toContain('href="#/tools/batch-race"');
   expect(html).toContain('<h3>比赛模拟</h3>');
   expect(html).not.toContain('#/tools/gallery');
@@ -19,7 +22,7 @@ test('打开训练员指南默认显示主页和四个工具入口', () => {
   expect(html).not.toContain('重置配置');
 });
 
-test('独立赛道模拟器给逃马显示领跑者选点，其他跑法显示限制', () => {
+test('独立赛道模拟给逃马显示领跑者选点，其他跑法显示限制', () => {
   let tactic = 'nige';
   vi.stubGlobal('localStorage', {
     getItem: () => JSON.stringify({ config: { tactic, courseId: 'c10811', skillIds: ['201271'] } }),

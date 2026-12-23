@@ -116,6 +116,8 @@ export type ConditionBase = 'start' | 'midStart' | 'lateStart' | 'finalStart';
  * 行进距离百分比 / 剩余距离窗口(withinPct / withinLeftM)对区段做联合裁剪。
  */
 interface RegionExtras {
+  /** 与区段同时成立的开赛时间下限，来自 accumulatetime。 */
+  readonly minElapsedSec?: number;
   readonly withinPct?: readonly [number, number];
   readonly withinLeftM?: readonly [number, number];
   /** 处于末脚(最终冲刺)状态时才可发动(触发代码 is_lastspurt==1) */
@@ -351,6 +353,7 @@ export interface RunnerConfig {
   /** 单马场景中假定另一匹大逃在 150 米附近与本马争位。 */
   readonly runawayCompetition?: RunawayCompetition;
   /** 大逃争位时长使用的跑法适性，缺省为 A。 */
+  readonly tacticAptitude?: Aptitude;
   readonly runawayAptitude?: Aptitude;
   readonly distanceAptitude: Aptitude;
   readonly surfaceAptitude: Aptitude;
@@ -396,7 +399,7 @@ export interface SimOptions {
   readonly ignoreExhaustion?: boolean;
   /**
    * 消融位置采样用:强制技能首次发动位置(米)。跑到该位置即发动(跳过条件/动态判定,
-   * 仍受装配限制约束);后续发动照常按冷却规则衔接。未指定的技能按条件规则发动。
+   * 仍受装配限制和开赛时间下限约束);后续发动照常按冷却规则衔接。未指定的技能按条件规则发动。
    */
   readonly positionOverrides?: ReadonlyMap<string, number>;
   /** 收益采样点。首次发动须留在抽中的合法区段，且满足可模拟的动态条件与前提。 */

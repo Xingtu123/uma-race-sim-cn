@@ -3,6 +3,11 @@ import type { Course, Tactic } from './types';
 const order: Record<Tactic, number> = { oonige: 0, nige: 1, senko: 2, sashi: 3, oikomi: 4 };
 const defend = [[0,2,7,8,8], [0,0,4,8,8], [0,0,0,5,6], [0,0,0,0,3], [0,0,0,0,0]];
 
+// 位置保持的追越目标与中盘同跑法判定分开。gap 为对手位置减自身位置。
+export function countsForPass(style: Tactic, rival: Tactic, gap: number): boolean {
+  return style === rival || (style === 'nige' && rival === 'oonige' && gap > 0);
+}
+
 export function threatens(style: Tactic, rival: Tactic, gap: number, distance: number) {
   return gap > 0 && order[rival] > order[style] &&
     gap < defend[order[style]]![order[rival]]! + 0.0003 * (distance + 1000);

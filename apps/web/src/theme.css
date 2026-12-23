@@ -1,0 +1,118 @@
+.toolbox-modes {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-left: auto;
+}
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  border: 1px solid #8da697;
+  border-radius: 8px;
+  color: #225338;
+  background: white;
+  cursor: pointer;
+}
+.theme-toggle:hover { background: #eef6ee; }
+.theme-toggle:focus-visible { outline: 3px solid #649e7d; outline-offset: 3px; }
+.text-only .theme-toggle svg { display: block !important; }
+
+:root.dark {
+  color-scheme: dark;
+  --bg: #10171e;
+  --panel: #19242e;
+  --panel2: #243341;
+  --border: #435364;
+  --text: #edf3fa;
+  --muted: #b5c4d4;
+  --accent: #8dbfff;
+  --warn: #ff9696;
+  --ok: #72e2a5;
+  --gold: #ffca80;
+  --mint: #91e5bf;
+  --selected: #214438;
+}
+:where(.dark a) { color: var(--accent); }
+.dark :where(input, select, textarea)::placeholder { color: var(--muted); }
+.dark :is(.toolbox-bar, .mode-toggle, .theme-toggle, .toolbox-back) {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--border);
+}
+.dark .theme-toggle { color: #ffcf7a; }
+.dark :is(.toolbox-back, .theme-toggle, .mode-toggle):hover { background: var(--panel2); }
+.dark .mode-toggle[aria-pressed=true] { background: var(--selected); color: var(--mint); }
+.dark .toolbox-brand:hover, .dark .toolbox-tile-arrow { color: var(--mint); }
+.dark .toolbox-main--home { background: var(--bg); }
+.dark .toolbox-home { color: var(--text); }
+.dark .toolbox-emblem { mix-blend-mode: normal; }
+.dark .toolbox-hero { background: linear-gradient(110deg, #15362e, #22354b); }
+.dark .toolbox-hero-copy::before { display: none; }
+.dark .toolbox-hero-art { filter: brightness(.74); }
+.dark .toolbox-tile--course { --tile-background: #193b33; }
+.dark .toolbox-tile--competition { --tile-background: #413030; }
+.dark .toolbox-tile--race { --tile-background: #292e4c; }
+.dark .toolbox-tile--carat { --tile-background: #3b3423; }
+.dark .toolbox-home .toolbox-tile {
+  background: var(--tile-background, var(--panel));
+  color: var(--text);
+  border-color: var(--border);
+}
+.dark .toolbox-home .toolbox-tile:hover { border-color: var(--mint); }
+.dark .toolbox-tile p { color: #d3dfeb; }
+
+/* 模拟器与共用的技能、赛道控件 */
+.dark :is(.character-choice:hover, .character-card:hover, .character-card[aria-pressed=true],
+  .skill-item.selected, .ablation-sort-buttons button:hover, .ablation-sort-buttons button[aria-pressed=true]) {
+  background: #223e59;
+}
+.dark .ablation-linked-row { background: hsl(var(--skill-group-hue) 32% 22%); }
+.dark .ablation-skill-disabled { background: var(--panel2); }
+.dark .track-phase { color: var(--text); }
+.dark .legend .track-skill-key { border-left-color: var(--accent); }
+.dark .legend .track-skill-key--approx { border-left-color: var(--gold); }
+.dark .badge.unsupported { color: #434c5c; }
+.dark .rank-filters button[aria-pressed=true],
+.dark .competition-preview button[aria-pressed=true],
+.dark .pedigree-header .pedigree-confirm { background: var(--selected); color: var(--mint); }
+
+/* 比赛模拟 */
+.dark .app.batch-race { --race-green: var(--mint); --race-tint: var(--selected); }
+.dark :is(.batch-race-heading h2, .batch-race-skill-rankings h3, .batch-race-results th,
+  .competition-course h2, .competition-skill-trial h2, .competition-reference h2) { color: var(--text); }
+.dark .batch-race-fields label { color: var(--muted); }
+.dark .batch-race .character-picker { background: var(--panel2); }
+.dark .batch-race-button.batch-race-start, .dark .batch-tab-preview { background: #21674d; border-color: #499577; }
+.dark .batch-race-button.batch-race-start:hover { background: #247353; }
+.dark .local-npc { background: var(--panel2); color: var(--text); border-color: var(--border); }
+.dark .batch-library [role=alert] { color: var(--warn); }
+
+/* 大赛与种马选择 */
+.dark :is(.competition-environment[disabled], .competition-metrics dt, .pedigree-summary,
+  .competition-pedigree-dialog footer, .pedigree-node > small, .pedigree-breakdown) { color: var(--muted); }
+.dark :is(.competition-environment select:disabled, .competition-metrics div, .pedigree-tree,
+  .pedigree-placeholder, .competition-preview .competition-slot-add) { background: var(--panel2); color: var(--muted); }
+.dark :is(.competition-wiki-link, .pedigree-score, .pedigree-option-score) { color: var(--mint); }
+.dark :is(.competition-pedigree-dialog, .pedigree-selection, .pedigree-options li button) {
+  background: var(--panel); color: var(--text); border-color: var(--border);
+}
+.dark .pedigree-options li button:hover { background: var(--selected); }
+.dark .competition-gold-skills h3 { color: var(--gold); }
+.dark .competition-preview :is(.competition-support-main-remove, .competition-support-alternative-remove,
+  .competition-support-add-alternative) { color: #163b2e; }
+
+/* 萝卜计划保留跳过和计划抽取的色差 */
+.dark .carat-page {
+  --carat-ink: var(--text);
+  --carat-muted: var(--muted);
+  --carat-accent: var(--mint);
+  --carat-border: var(--border);
+}
+.dark :is(.carat-page button, .carat-settings > section, .carat-assumptions, .carat-fields input,
+  .carat-fields select, .carat-banner-heading) { background: var(--panel); }
+.dark .carat-page button:hover { background: var(--selected); }
+.dark .carat-banner { background: #393221; }
+.dark .carat-banner[data-budget-mode=skip] { background: #252d36; }
+.dark .carat-shortfall, .dark .carat-page .carat-text-button { color: var(--warn); }

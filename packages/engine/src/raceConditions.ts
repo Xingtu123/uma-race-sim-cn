@@ -45,6 +45,13 @@ function restoreTiming<T extends SkillConfig>(skill: T, rule: RaceSkillRule | un
 /** 补齐原始清洗表中只保留了标签的同场和出闸效果。 */
 export function withRaceEffects<T extends SkillConfig>(skill: T, rule: RaceSkillRule | undefined): T {
   skill = restoreTiming(skill, rule);
+  // & 取最严格的下限，@ 的任一分支可成立，不能将单一分支的时间限制套到整个技能。
+  if (rule?.when?.includes('accumulatetime') && skill.condition.kind !== 'elapsedSec') {
+    const seconds = Math.min(...rule.when.split('@').map(group =>
+      Math.max(0, ...group.split('&').map(token =>
+        Number(/^accumulatetime\s*>=\s*([0-9.]+)$/.exec(token.trim())?.[1] ?? 0)))));
+    if (seconds > 0) skill = { ...skill, condition: { ...skill.condition, minElapsedSec: seconds } };
+  }
   const effects: readonly RaceEffect[] = rule?.effects ?? (rule?.gate !== undefined
     ? [{ type: 'gateDelayMultiplier', value: rule.gate }] : []);
   if (effects.length === 0 || effects.every(extra => skill.effects.some(effect => effect.type === extra.type))) return skill;

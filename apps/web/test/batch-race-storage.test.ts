@@ -43,7 +43,7 @@ test('训练员和字母评级随配置复制、保存，支持带数字的评�
   expect(readSavedBatchRace().entries).toEqual(entries);
 });
 
-test('保存全部参赛配置与进化路线，恢复时独立于赛道模拟器缓存', () => {
+test('保存全部参赛配置与进化路线，恢复时独立于赛道模拟缓存', () => {
   const values = storage();
   const simulatorKey = 'uma-race-sim:config:v1';
   values.set(simulatorKey, JSON.stringify({ config: { courseId: 'c10811', stats: { speed: 1710 } } }));
@@ -75,4 +75,16 @@ test('空阵容和自动随机种子在重新进入时保留', () => {
   const setup = { ...readSavedBatchRace(), entries: [], fieldSize: 2, fixedSeed: undefined };
   writeSavedBatchRace(setup);
   expect(readSavedBatchRace()).toEqual(setup);
+});
+
+test('忽略旧的 NPC 跑法适性，保留 NPC 跑法和自选马跑法适性', () => {
+  storage();
+  const setup = readSavedBatchRace();
+  setup.npcTactics[0] = 'sashi';
+  const legacy = { ...setup, entries: [{ ...setup.entries[0]!, tacticAptitude: 'S' as const }], npcGrades: ['G'] };
+  writeSavedBatchRace(legacy);
+  const restored = readSavedBatchRace();
+  expect(restored).not.toHaveProperty('npcGrades');
+  expect(restored.npcTactics[0]).toBe('sashi');
+  expect(restored.entries[0]?.tacticAptitude).toBe('S');
 });

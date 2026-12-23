@@ -1,3 +1,5 @@
+import { searchRows } from '../lib/search';
+import { blockedSkills, compatibleSkills } from '../lib/characters';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Course, RunnerConfig, SkillEffect } from '@uma-race-sim/engine';
 import type { ConditionalRates } from '@uma-race-sim/analysis';
@@ -30,6 +32,7 @@ const RANK_ALIASES: Readonly<Record<string, string>> = {
 };
 
 interface Props {
+  characterId?: string;
   course: Course;
   runner: RunnerConfig;
   selected: readonly string[];
@@ -48,7 +51,7 @@ interface RankingResult {
   view: RankingView;
 }
 
-export function SkillRanking({ course, runner, selected, hintLevels, conditionalRates, onHintChange, onAdd }: Props): JSX.Element {
+export function SkillRanking({ characterId, course, runner, selected, hintLevels, conditionalRates, onHintChange, onAdd }: Props): JSX.Element {
   const [enabled, setEnabled] = useState(false);
   const [view, setView] = useState<RankingView>('all');
   const [result, setResult] = useState<RankingResult | null>(null);
@@ -123,9 +126,9 @@ export function SkillRanking({ course, runner, selected, hintLevels, conditional
       .map((skill, index) => ({ ...skill, rank: Number.isFinite(metric(skill)) ? index + 1 : null }));
   }, [current, rarity, effect, sortOrder, hintLevels, endgame]);
   const search = query.trim().toLowerCase();
-  const rows = sorted.filter(skill => search === '' || [skill.name, skill.id, RANK_ALIASES[skill.id],
-      ...skill.variants.flatMap(variant => [variant.nameJa, variant.nameTrad])]
-      .some(name => name?.toLowerCase().includes(search)));
+  const blocked = blockedSkills(selected);
+  const rows = searchRows(characterId && search ? sorted.filter(s => !s.variants[0]!.rarity.startsWith('unique') || s.variants[0]!.rarity === 'uniqueHeir') : sorted,
+    search, skill => [skill.name, skill.id, RANK_ALIASES[skill.id], ...skill.variants.flatMap(v => [v.nameJa, v.nameTrad])]);
 
   return (
     <section className="panel skill-ranking">
@@ -218,8 +221,9 @@ export function SkillRanking({ course, runner, selected, hintLevels, conditional
                       : pt !== points.pt ? `原价 ${points.pt} Pt` : undefined;
                   const missingIds = skill.variants.map(variant => variant.id).filter(id => !selected.includes(id));
                   const added = missingIds.length === 0;
-                  const full = selected.length + missingIds.length > MAX_SELECTED_SKILLS;
-                  const action = added ? '已添加' : full ? '已达上限' : missingIds.length < skill.variants.length ? '补齐' : '添加';
+                  const locked = blocked.has(skill.id);
+                  const full = compatibleSkills([...selected, ...missingIds]).length > MAX_SELECTED_SKILLS;
+                  const action = added ? '已添加' : locked ? '已学上位' : full ? '已达上限' : missingIds.length < skill.variants.length ? '补齐' : '添加';
                   return (
                     <tr key={skill.id}>
                       <td>{skill.rank ?? '—'}</td>
@@ -235,7 +239,7 @@ export function SkillRanking({ course, runner, selected, hintLevels, conditional
                           className="skill-action skill-action--add"
                           aria-label={`${action} ${skill.name}`}
                           title={full && !added ? `最多选 ${MAX_SELECTED_SKILLS} 项，删除部分已选技能后可添加` : undefined}
-                          disabled={added || full}
+                          disabled={added || locked || full}
                           onClick={() => onAdd(missingIds)}
                         >{action}</button>}
                       </td>

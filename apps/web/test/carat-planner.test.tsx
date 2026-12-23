@@ -226,7 +226,7 @@ test('大赛默认按分级 A 组第一名计 3420 萝卜，LOH 默认 32000 分
   expect(loh[0]!.resources).toEqual({ carats: 3390, character: 2, support: 2 });
 });
 
-test('萝卜计算器显示带横幅的目标、独立常规收入和含参考估算的余额', () => {
+test('萝卜计算显示带横幅的目标、独立常规收入和含参考估算的余额', () => {
   const html = renderToStaticMarkup(<CaratPlanner />);
   for (const name of ['黄金巨匠', '第一红宝石', '维普露斯', '醒目飞鹰', '爱如往昔', '西野花', '秋川理事长', '贵妇人',
     '每日任务', '常规登录（每周）', '训练通行证', '每月购买高级', '6 阶保级参考 375', '含参考估算',

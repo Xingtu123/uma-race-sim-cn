@@ -1,3 +1,4 @@
+import { searchRows } from '../lib/search';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { simulate, type Course, type RunnerConfig } from '@uma-race-sim/engine';
 import { CharacterPicker } from './CharacterPicker';
@@ -41,7 +42,7 @@ function SupportImage({ card }: { card: SupportCard }): JSX.Element {
   const framedThumbnail = cardImages[`../assets/support-cards/${card.id}.framed.jpg`];
   const image = artwork ?? framedThumbnail;
   return (
-    <span className="competition-support-art" data-rarity={card.rarity}
+    <><span className="mode-label">{card.rarity} · {SUPPORT_TYPES[card.type]} </span><span className="competition-support-art" data-rarity={card.rarity}
       data-native-frame={artwork === undefined && framedThumbnail !== undefined ? 'true' : undefined} aria-hidden="true">
       {image === undefined
         ? <span className="competition-card-placeholder" />
@@ -52,7 +53,7 @@ function SupportImage({ card }: { card: SupportCard }): JSX.Element {
         ? <img className="competition-rarity-badge" src={badges['../assets/support-badges/rarity-ssr.png']} alt="" />
         : <span className="competition-rarity-tag">{card.rarity}</span>}
       <TypeBadge type={card.type} />
-    </span>
+    </span></>
   );
 }
 
@@ -74,9 +75,8 @@ function SupportPicker({ entrant, position, mode, onClose, onPick }: {
   const [rarity, setRarity] = useState('SSR');
   const [type, setType] = useState<SupportType>();
   const alternative = mode === 'alternative';
-  const words = query.normalize('NFKC').toLowerCase().trim().split(/\s+/);
-  const matches = SUPPORT_CARDS.filter(card => (!rarity || card.rarity === rarity) && (!type || card.type === type) &&
-    words.every(word => `${card.name} ${card.id}`.normalize('NFKC').toLowerCase().includes(word)));
+  const matches = searchRows(SUPPORT_CARDS.filter(card => (!rarity || card.rarity === rarity) && (!type || card.type === type)),
+    query, card => [card.name, card.id]);
 
   return (
     <section className="competition-support-picker" aria-label={`选择第 ${position + 1} 卡位的${alternative ? '备选卡' : '主卡'}`}>

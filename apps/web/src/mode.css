@@ -1,0 +1,44 @@
+.local-course-info{margin:8px 0 10px;padding:8px 12px;line-height:1.8;background:rgba(34,139,115,.075);border-left:3px solid #368a79;border-radius:4px;color:inherit}
+.skill-item[aria-disabled=true]{opacity:.63;cursor:not-allowed}
+.local-npc{font:inherit;padding:4px 6px;min-width:72px;border:1px solid #cad4d8;border-radius:5px;background:white;color:#273846}
+.mode-toggle{font:inherit;font-size:14px;font-weight:600;line-height:1.5;border:1px solid #8da697;background:#fff;color:#225338;border-radius:8px;padding:6px 14px;cursor:pointer;white-space:nowrap;margin-left:auto}
+.mode-toggle:hover{background:#eef6ee}
+.mode-toggle:focus-visible{outline:3px solid #649e7d;outline-offset:3px}
+.mode-toggle[aria-pressed=true]{background:#28583e;border-color:#28583e;color:#fff}
+.mode-label{display:none}
+.text-only :is(img,picture,svg,canvas,video,object,embed,.skill-badge-icon,.skill-effect-icon,.competition-support-art,.carat-banner-image,.track-wrap,.chart-wrap,.pedigree-avatar,.toolbox-tile-arrow){display:none!important}
+.text-only *,.text-only *::before,.text-only *::after{background-image:none!important}
+.text-only .toolbox-hero-copy:before{display:none}
+.text-only .toolbox-hero{min-height:0;padding:24px 28px;background:#f4f7f4;border-radius:12px}
+.text-only .toolbox-hero-copy{padding:0;text-align:left}
+.text-only .toolbox-hero-copy h1{font-size:28px;margin-bottom:6px}
+.text-only .toolbox-hero-copy p{font-size:15px;font-weight:400}
+.text-only .toolbox-launch{font-size:14px;padding:8px 15px;margin-top:14px}
+.text-only .toolbox-home .toolbox-tile{grid-template-columns:1fr;min-height:0;padding:16px 18px;background:white;border:1px solid #d6e0d9;border-radius:10px}
+.text-only .toolbox-tile-copy{border:0;padding:0}
+.text-only .toolbox-tile h3{font-size:19px}
+.text-only .toolbox-tile p{font-size:14px}
+.text-only .mode-label{display:inline;overflow-wrap:anywhere}
+.text-only .batch-race .character-choice{font-size:13px;height:auto;width:100%;min-height:40px;padding:8px 18px 8px 8px}
+.text-only .batch-race .character-controls{max-width:100%}
+.text-only .batch-race .character-card{width:auto;max-width:100%;padding:6px 9px;font-size:13px}
+.text-only .batch-race .character-choice:has(img)::after,.text-only .character-picker--avatars .character-card::after,.text-only .competition-wiki-link::after{content:attr(title);overflow-wrap:anywhere}
+.text-only .competition-type-filters button::after,.text-only .competition-card-option::after{content:attr(aria-label)}
+.text-only .competition-type-filters button{width:auto;padding:4px 8px}
+.text-only .competition-card-grid,.text-only .competition-deck{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+.text-only .competition-card-grid .competition-card-option{border:1px solid #cbd7ce;padding:8px;line-height:1.5;text-align:left}
+.text-only .competition-deck-slot,.text-only .competition-portrait,.text-only .competition-support-alternative{height:auto;min-height:44px;aspect-ratio:auto;width:100%;margin:0}
+.text-only .competition-support-alternatives{margin-top:6px}
+.text-only .competition-wiki-link{height:auto;padding:6px 3px 28px;font-size:13px;line-height:1.5}
+.text-only .competition-slot-add{min-height:42px}
+.text-only .carat-banner-heading:has(.carat-banner-image){display:flex}
+.text-only .competition-header h1{font-size:21px}
+.text-only .skill-badge{background-color:#fff}
+@media(max-width:550px){
+  .toolbox-bar .toolbox-bar-inner{flex-wrap:wrap;gap:6px 10px;padding-block:8px}
+  .toolbox-bar .toolbox-brand{font-size:16px;gap:5px}
+  .toolbox-bar .toolbox-back,.mode-toggle{font-size:13px}
+  .mode-toggle{padding:5px 8px}
+}
+.stamina-event-label{position:absolute;box-sizing:border-box;display:block;pointer-events:none;white-space:nowrap;text-align:center;font:600 12px/18px system-ui,sans-serif;border-radius:4px;border:1px solid #efb882;color:#914000;background:#fff5e8}
+[data-stamina-event="exhaustion"]>.stamina-event-label{border-color:#b1bac8;background:#f2f5f9;color:#354155}

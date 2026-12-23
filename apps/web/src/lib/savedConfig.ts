@@ -1,9 +1,9 @@
 import { inRegion, manualActivationRegions, type Course } from '@uma-race-sim/engine';
-import { availableTactic, baseSkillId, findCharacter } from './characters';
+import { compatibleSkills, availableTactic, baseSkillId, findCharacter } from './characters';
 import type { NpcProfile } from './raceNpc';
 import { isHintLevel, SKILL_POINTS, type HintLevel, type HintLevels } from './skillPoints';
 import {
-  APTITUDES, COURSES, DEBUFF_TIERS, DEFAULT_CONFIG, HEAL_TIERS, SKILLS, findCourse, canonicalSkillId,
+  MAX_SELECTED_SKILLS, APTITUDES, COURSES, DEBUFF_TIERS, DEFAULT_CONFIG, HEAL_TIERS, SKILLS, findCourse, canonicalSkillId,
   type HealPlanItem, type UiConfig,
 } from './sim';
 
@@ -36,7 +36,7 @@ interface SavedSkillTrial {
 
 function parseSkillIds(ids: unknown): readonly string[] {
   return Array.isArray(ids)
-    ? [...new Set(ids.filter((id): id is string => typeof id === 'string').map(canonicalSkillId).filter(id => skillById.has(id)))]
+    ? compatibleSkills(ids.filter((id): id is string => typeof id === 'string').map(canonicalSkillId).filter(id => skillById.has(id))).slice(0, MAX_SELECTED_SKILLS)
     : DEFAULT_CONFIG.skillIds;
 }
 
@@ -83,18 +83,18 @@ export function writeCompetitionSkillTrial(eventId: string, trial: SavedSkillTri
   }
 }
 
-function choice<T extends string | number>(value: unknown, allowed: readonly T[], fallback: T): T {
+function choice<T extends string | number | null>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.find(option => option === value) ?? fallback;
 }
 
 export type BatchRaceEntry = Pick<UiConfig,
-  'stats' | 'tactic' | 'distanceAptitude' | 'surfaceAptitude' | 'motivation' | 'skillIds' | 'characterId' | 'characterAddedSkillIds'> & {
+  'stats' | 'tactic' | 'tacticAptitude' | 'distanceAptitude' | 'surfaceAptitude' | 'motivation' | 'skillIds' | 'characterId' | 'characterAddedSkillIds'> & {
     trainer?: string;
     rating?: string;
   };
 type RaceEnvironment = Pick<UiConfig, 'courseId' | 'groundCondition' | 'weather' | 'season'>;
 
-export const BATCH_TRIAL_COUNTS = [100, 200, 500, 1000] as const;
+export const BATCH_TRIAL_COUNTS = [100, 200, 500, 1000, 5000] as const;
 export const BATCH_MAX_SEED = 0xffffffff;
 export const BATCH_FIELD_SIZES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
@@ -103,6 +103,7 @@ interface BatchRaceSetup {
   entries: BatchRaceEntry[];
   active: number;
   fieldSize: number;
+  npcTactics: (UiConfig['tactic'] | null)[];
   npcProfile: NpcProfile;
   trials: number;
   fixedSeed?: number;
@@ -111,7 +112,7 @@ interface BatchRaceSetup {
 
 export function batchEntryFrom(config: BatchRaceEntry): BatchRaceEntry {
   const { stats, tactic, distanceAptitude, surfaceAptitude, motivation, skillIds, characterId, characterAddedSkillIds } = config;
-  return { stats: { ...stats }, tactic, distanceAptitude, surfaceAptitude, motivation,
+  return { stats: { ...stats }, tactic, tacticAptitude: config.tacticAptitude ?? 'A', distanceAptitude, surfaceAptitude, motivation,
     trainer: config.trainer, rating: config.rating,
     skillIds: [...skillIds], characterId, characterAddedSkillIds: characterAddedSkillIds?.slice() };
 }
@@ -148,6 +149,7 @@ function parseRunner(data: Record<string, unknown>, skillIds: readonly string[])
         .map(canonicalSkillId).filter(id => selectedIds.has(id) && characterSkillBases.has(baseSkillId(id))))]
       : undefined,
     tactic: availableTactic(tactic, character?.id),
+    tacticAptitude: choice(data.tacticAptitude, APTITUDES, choice(data.runawayAptitude, APTITUDES, 'A')),
     distanceAptitude: choice(data.distanceAptitude, APTITUDES, DEFAULT_CONFIG.distanceAptitude),
     surfaceAptitude: choice(data.surfaceAptitude, APTITUDES, DEFAULT_CONFIG.surfaceAptitude),
     motivation: choice(data.motivation, ['best', 'good', 'normal', 'bad', 'worst'], DEFAULT_CONFIG.motivation),
@@ -198,6 +200,7 @@ export function readSavedBatchRace(): BatchRaceSetup {
     entries,
     active: typeof active === 'number' && Number.isInteger(active) ? Math.max(0, Math.min(active, entries.length - 1)) : 0,
     fieldSize: Math.max(entries.length, choice(data.fieldSize, BATCH_FIELD_SIZES, 9)),
+    npcTactics: Array.from({ length: 12 }, (_, i) => choice(Array.isArray(data.npcTactics) && data.npcTactics[i], ['oonige','nige','senko','sashi','oikomi',null] as const, null)),
     npcProfile: choice(data.npcProfile, ['reference', 'practice'], 'reference'),
     trials: choice(data.trials, BATCH_TRIAL_COUNTS, 100),
     fixedSeed: typeof fixedSeed === 'number' && Number.isInteger(fixedSeed) && fixedSeed >= 0 && fixedSeed <= BATCH_MAX_SEED
@@ -239,7 +242,7 @@ export function readSavedConfig(): SavedConfig {
       },
       healPlan,
       runawayCompetition: choice(data.runawayCompetition, ['none', 'normal', 'rushed'] as const, 'none'),
-      runawayAptitude: choice(data.runawayAptitude, APTITUDES, 'A'),
+
       courseFix: typeof data.courseFix === 'number' && Number.isFinite(data.courseFix) && data.courseFix > 0
         ? data.courseFix : 'auto',
     };

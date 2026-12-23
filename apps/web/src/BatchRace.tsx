@@ -1,11 +1,15 @@
+import { TacticOptions, tacticHint } from './components/TacticOptions';
+import { BatchTabs } from './components/BatchTabs';
+import { CourseInfo } from './components/CourseInfo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  createRaceBatch, createRaceSkillRanking, type RaceBatchProgress, type RaceBatchRequest, type RaceSkillRankingProgress, type Stats,
+  createRaceBatch, createRaceSkillRanking, splitRaceBatch, type RaceBatchProgress, type RaceBatchRequest, type RaceSkillRankingProgress, type Stats,
 } from '@uma-race-sim/engine';
 import { CharacterPicker } from './components/CharacterPicker';
 import { BatchLibrary } from './components/BatchLibrary';
 import { RaceSkillRankingTable } from './components/RaceSkillRankingTable';
 import { SkillPicker } from './components/SkillPicker';
+import { mergeRaces, mergeRankings } from './lib/raceParallel';
 import BatchRaceWorker from './lib/batchRace.worker?worker&inline';
 import type { RaceWorkerRequest } from './lib/batchRace.worker';
 import { availableTactic, characterSkillSelection, findCharacter, replaceCharacterSkill } from './lib/characters';
@@ -22,42 +26,50 @@ import './batch-race.css';
 
 const STAT_LABELS: Record<keyof Stats, string> = { speed: '速度', stamina: '耐力', power: '力量', guts: '根性', wisdom: '智力' };
 
-export function BatchRace(): JSX.Element {
+export function BatchRace({ visible = true, onStarted }: { visible?: boolean; onStarted?: () => void } = {}): JSX.Element | null {
   const [saved] = useState(readSavedBatchRace);
   const [environment, setEnvironment] = useState(saved.environment);
   const [entries, setEntries] = useState(saved.entries);
   const [active, setActive] = useState(saved.active);
   const [library, setLibrary] = useState<'save' | 'load'>();
   const [fieldSize, setFieldSize] = useState(saved.fieldSize);
+  const [npcTactics, setNpcTactics] = useState(saved.npcTactics);
   const [npcProfile, setNpcProfile] = useState(saved.npcProfile);
   const [trials, setTrials] = useState(saved.trials);
   const [fixedSeed, setFixedSeed] = useState(saved.fixedSeed);
   const [positionPct, setPositionPct] = useState(saved.positionPct);
-  const [runSeed, setRunSeed] = useState<number>();
   const [progress, setProgress] = useState<RaceBatchProgress>();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const [rankings, setRankings] = useState<Partial<Record<number, RaceSkillRankingProgress>>>({});
   const [rankingIndex, setRankingIndex] = useState<number>();
   const [rankingError, setRankingError] = useState<number>();
-  const inputRef = useRef<RaceBatchRequest>();
   const stopRef = useRef<(() => void) | undefined>();
   useEffect(() => () => stopRef.current?.(), []);
   useEffect(() => {
-    writeSavedBatchRace({ environment, entries, active, fieldSize, npcProfile, trials, fixedSeed, positionPct });
-  }, [environment, entries, active, fieldSize, npcProfile, trials, fixedSeed, positionPct]);
+    writeSavedBatchRace({ environment, entries, active, fieldSize, npcProfile, npcTactics, trials, fixedSeed, positionPct });
+  }, [environment, entries, active, fieldSize, npcProfile, npcTactics, trials, fixedSeed, positionPct]);
   const course = findCourse(environment.courseId);
   const entry = entries[active];
   const character = findCharacter(entry?.characterId);
   const runner = useMemo(() => entry === undefined ? undefined : buildRunner({ ...environment, ...entry }), [environment, entry]);
   const npcs = Array.from({ length: fieldSize - entries.length }, (_, index) => ({
-    ...npcConfig(index, course, npcProfile), distanceAptitude: 'A', surfaceAptitude: 'A', motivation: 'normal',
+    ...npcConfig(index, course, npcProfile, npcTactics[index]), tacticAptitude: 'A', distanceAptitude: 'A', surfaceAptitude: 'A', motivation: 'normal',
   } as const));
-  const participants = [
-    ...entries.map((item, index) => ({ ...item,
-      name: `配置 ${index + 1} ${findCharacter(item.characterId)?.characterName ?? ''}`.trim() })),
-    ...npcs.map((npc, index) => ({ ...npc, name: `NPC ${index + 1}` })),
-  ];
+  const [batch, setBatch] = useState<{
+    input: RaceBatchRequest;
+    entries: readonly BatchRaceEntry[];
+    names: string[];
+    environment: typeof environment;
+    npcTactics: typeof npcTactics;
+    npcProfile: NpcProfile;
+    fixedSeed?: number;
+    positionPct?: number;
+  }>();
+  const changed = batch && (batch.entries !== entries || batch.environment !== environment ||
+    batch.npcTactics !== npcTactics || batch.npcProfile !== npcProfile ||
+    batch.input.runners.length !== fieldSize || batch.input.trials !== trials ||
+    batch.fixedSeed !== fixedSeed || batch.positionPct !== positionPct);
 
   function stop() {
     stopRef.current?.();
@@ -66,35 +78,23 @@ export function BatchRace(): JSX.Element {
     setRankingIndex(undefined);
   }
 
-  function invalidate() {
-    stop();
-    inputRef.current = undefined;
-    setProgress(undefined);
-    setError('');
-    setRankings({});
-    setRankingError(undefined);
-  }
-
   function edit(patch: Partial<BatchRaceEntry>): void {
     setEntries(current => current.map((item, index) => index === active ? { ...item, ...patch } : item));
-    if (Object.keys(patch).some(key => key !== 'trainer' && key !== 'rating')) invalidate();
   }
 
   function addEntry(config: BatchRaceEntry): void {
     setEntries([...entries, batchEntryFrom(config)]);
     setActive(entries.length);
-    invalidate();
   }
 
   function removeEntry(): void {
     setEntries(entries.filter((_, index) => index !== active));
     setActive(Math.max(0, Math.min(active, entries.length - 2)));
-    invalidate();
   }
 
-  function runJob<T extends { completed: number }>(
+  function runJob<T extends { completed: number }, Part extends { completed: number }>(
     input: RaceWorkerRequest, create: () => { run: (count: number) => T },
-    onProgress: (result: T) => void, onError: () => void,
+    onProgress: (result: T) => void, onError: () => void, merge: (parts: Part[], trials: number) => T,
   ): void {
     function report(result: T) {
       onProgress(result);
@@ -129,21 +129,39 @@ export function BatchRace(): JSX.Element {
       stopRef.current = () => window.clearTimeout(timer);
       timer = window.setTimeout(chunk, 0);
     }
-    try {
-      const worker = new BatchRaceWorker();
-      const terminate = () => worker.terminate();
-      stopRef.current = terminate;
-      worker.onmessage = (event: MessageEvent<T>) => {
-        if (stopRef.current === terminate) report(event.data);
-      };
-      worker.onerror = () => {
-        if (stopRef.current !== terminate) return;
-        terminate();
-        runLocally();
-      };
-      worker.postMessage(input);
-    } catch {
+    // 留出界面和其他程序的计算资源。按分片编号收集结果，不依赖消息到达顺序。
+    const count = Math.min(6, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+    const workers: Worker[] = [];
+    const results: Part[] = [];
+    const terminate = () => workers.forEach(worker => worker.terminate());
+    stopRef.current = terminate;
+    function fallback() {
+      if (stopRef.current !== terminate) return;
+      terminate();
       runLocally();
+    }
+    try {
+      const parts = splitRaceBatch(input, count);
+      let lastReport = -Infinity;
+      parts.forEach((part, index) => {
+        const worker = new BatchRaceWorker();
+        workers.push(worker);
+        worker.onmessage = (event: MessageEvent<Part>) => {
+          if (stopRef.current !== terminate) return;
+          results[index] = event.data;
+          const now = performance.now();
+          const done = parts.every((p, i) => results[i]?.completed === p.trials);
+          if (done || now - lastReport >= 140) {
+            lastReport = now;
+            report(merge(results.filter(Boolean), input.trials));
+          }
+        };
+        worker.onerror = fallback;
+        worker.onmessageerror = fallback;
+        worker.postMessage(part);
+      });
+    } catch {
+      fallback();
     }
   }
 
@@ -151,10 +169,15 @@ export function BatchRace(): JSX.Element {
     let seed = fixedSeed;
     if (seed === undefined) {
       const sample = crypto.getRandomValues(new Uint32Array(1))[0]!;
-      seed = sample === runSeed ? (sample + 1) >>> 0 : sample;
+      seed = sample === batch?.input.seed ? (sample + 1) >>> 0 : sample;
     }
-    invalidate();
-    setRunSeed(seed);
+
+    stop();
+    setProgress(undefined);
+    setError('');
+    setRankings({});
+    setRankingError(undefined);
+    onStarted?.();
     setRunning(true);
     const input: RaceBatchRequest = {
       course, rules: RACE_RULES, seed, trials,
@@ -164,18 +187,23 @@ export function BatchRace(): JSX.Element {
         ...npcs.map(npc => buildRunner({ ...environment, ...npc })),
       ],
     };
-    inputRef.current = input;
-    runJob(input, () => createRaceBatch(input), setProgress, () => setError('模拟未完成，请重新计算。'));
+    // 编辑器以不可变方式更新，结果始终使用点击开始时的参赛者和条件。
+    const names = [
+      ...entries.map((item, index) => ('配置 ' + (index + 1) + ' ' + (findCharacter(item.characterId)?.characterName ?? '')).trim()),
+      ...npcs.map((_, index) => 'NPC ' + (index + 1)),
+    ];
+    setBatch({ input, entries, names, environment, npcTactics, npcProfile, fixedSeed, positionPct });
+    runJob(input, () => createRaceBatch(input), setProgress, () => setError('模拟未完成，请重新计算。'), mergeRaces);
   }
 
   function startRanking(index: number): void {
-    const input = inputRef.current;
+    const input = batch?.input;
     if (input === undefined || progress?.completed !== input.trials || rankingIndex !== undefined) return;
     setRankingIndex(index);
     setRankingError(undefined);
     setRankings(current => ({ ...current, [index]: { completed: 0 } }));
     runJob({ ...input, skillRankingRunner: index }, () => createRaceSkillRanking(input, index),
-      result => setRankings(current => ({ ...current, [index]: result })), () => setRankingError(index));
+      result => setRankings(current => ({ ...current, [index]: result })), () => setRankingError(index), mergeRankings);
   }
 
   function selectCharacter(id: string | undefined): boolean {
@@ -197,6 +225,8 @@ export function BatchRace(): JSX.Element {
     return true;
   }
 
+  // 离开工具时仅卸载界面，正在运行的任务和结果留在当前标签页。
+  if (!visible) return null;
   return <div className="app batch-race">
     <h1>比赛模拟</h1>
     <section className="panel" aria-label="共同比赛环境">
@@ -206,29 +236,32 @@ export function BatchRace(): JSX.Element {
       </div>
       <div className="batch-race-fields batch-race-environment">
         <label className="batch-race-course">赛道 <select value={course.id} onChange={event => {
-          setEnvironment({ ...environment, courseId: event.target.value }); invalidate();
+          setEnvironment({ ...environment, courseId: event.target.value });
         }}>{COURSES.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>比赛人数 <select value={fieldSize} onChange={event => {
-          setFieldSize(Number(event.target.value)); invalidate();
+          setFieldSize(Number(event.target.value));
         }}>{BATCH_FIELD_SIZES
           .filter(value => value >= entries.length).map(value => <option key={value} value={value}>{value} 人</option>)}</select></label>
         <label>NPC 模板 <select value={npcProfile} disabled={!npcs.length} onChange={event => {
-          setNpcProfile(event.target.value as NpcProfile); invalidate();
+          setNpcProfile(event.target.value as NpcProfile);
         }}>{Object.entries(NPC_PROFILE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         {([['groundCondition', '场地状态', GROUND_LABEL], ['weather', '天气', WEATHER_LABEL],
           ['season', '季节', SEASON_LABEL]] as const).map(([key, label, options]) => (
           <label key={key}>{label} <select value={environment[key]} onChange={event => {
-            setEnvironment({ ...environment, [key]: Number(event.target.value) }); invalidate();
+            setEnvironment({ ...environment, [key]: Number(event.target.value) });
           }}>{Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
         ))}
       </div>
+      <CourseInfo course={course} environment={environment} />
       {npcs.length > 0 && <details className="batch-race-details">
         <summary>查看 NPC 属性与技能</summary>
-        <p className="note">NPC 为估算模板，适性 A、干劲普通。</p>
+        <p className="note">可逐匹调整跑法。参考模板的跑法技能会同步更新。NPC 距离和场地适性为 A，干劲普通。</p>
         <div className="table-scroll"><table className="ablation">
           <thead><tr><th>参赛者</th><th>跑法</th>{Object.values(STAT_LABELS).map(label => <th key={label}>{label}</th>)}<th>技能</th></tr></thead>
           <tbody>{npcs.map((npc, index) => <tr key={index}>
-            <td>NPC {index + 1}</td><td>{TACTIC_LABEL[npc.tactic]}</td>
+            <td>NPC {index + 1}</td><td><select className="local-npc" aria-label={'NPC ' + (index + 1) + ' 跑法'} value={npc.tactic} onChange={event => {
+              setNpcTactics(npcTactics.map((old, i) => i === index ? event.target.value as typeof npc.tactic : old));
+            }}>{Object.entries(TACTIC_LABEL).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></td>
             {Object.keys(STAT_LABELS).map(key => <td key={key}>{npc.stats[key as keyof Stats]}</td>)}
             <td>{skillsForIds(npc.skillIds).map(skill => skill.name).join('、') || '—'}</td>
           </tr>)}</tbody>
@@ -251,10 +284,13 @@ export function BatchRace(): JSX.Element {
           setLibrary(undefined);
         }} />}
       {entry !== undefined && <div className="batch-race-config-bar">
-        <div className="batch-race-actions" role="group" aria-label="选择参赛配置">
-          {entries.map((_, index) => <button key={index} className="batch-race-button" type="button"
-            aria-pressed={active === index} onClick={() => setActive(index)}>配置 {index + 1}</button>)}
-        </div>
+        <BatchTabs count={entries.length} active={active} onSelect={setActive}
+          onMove={(from, to) => {
+            const next = entries.slice();
+            next.splice(to, 0, ...next.splice(from, 1));
+            setActive(next.indexOf(entries[active]!));
+            setEntries(next);
+          }} />
         <div className="batch-race-actions" role="group" aria-label="当前配置操作">
           {active > 0 && <button type="button" className="batch-race-button batch-race-copy"
             title={`将配置 ${active} 复制到配置 ${active + 1}`}
@@ -284,10 +320,10 @@ export function BatchRace(): JSX.Element {
                   availableTactic(value as BatchRaceEntry['tactic'], entry.characterId) === value)
                   .map(([value, name]) => <option key={value} value={value}>{name}</option>)}
               </select></label>
-              {(['distanceAptitude', 'surfaceAptitude'] as const).map((key, index) => <label key={key}>
-                {index === 0 ? '距离适性' : '场地适性'} <select value={entry[key]}
+              {(['distanceAptitude', 'surfaceAptitude', 'tacticAptitude'] as const).map((key, index) => <label key={key}>
+                {['距离适性', '场地适性', '跑法适性'][index]} <select title={key === "tacticAptitude" ? tacticHint : undefined} value={entry[key]}
                   onChange={event => edit({ [key]: event.target.value as BatchRaceEntry[typeof key] })}>
-                  {APTITUDES.map(value => <option key={value}>{value}</option>)}
+                  {key === "tacticAptitude" ? <TacticOptions /> : APTITUDES.map(value => <option key={value}>{value}</option>)}
                 </select>
               </label>)}
               <label>干劲 <select value={entry.motivation} onChange={event => edit({ motivation: event.target.value as BatchRaceEntry['motivation'] })}>
@@ -305,7 +341,7 @@ export function BatchRace(): JSX.Element {
         </div>
         <section className="batch-race-skills" aria-label="参赛技能">
           <h3>技能</h3>
-          <SkillPicker sameField key={`skills-${active}-${entry.characterId ?? ''}`} selected={entry.skillIds} onChange={skillIds => edit({
+          <SkillPicker characterId={entry.characterId} sameField key={`skills-${active}-${entry.characterId ?? ''}`} selected={entry.skillIds} onChange={skillIds => edit({
             skillIds, characterAddedSkillIds: entry.characterAddedSkillIds?.filter(id => skillIds.includes(id)),
           })} course={course} runner={runner}
             evolution={character === undefined ? undefined : { gold: character.gold, onSelect: selectEvolution }} />
@@ -315,7 +351,7 @@ export function BatchRace(): JSX.Element {
     <section className="panel" aria-label="批量比赛结果">
       <div className="batch-race-heading"><h2>批量比赛结果</h2></div>
       <div className="batch-race-fields batch-race-sampling">
-        <label>模拟场次 <select value={trials} onChange={event => { setTrials(Number(event.target.value)); invalidate(); }}>
+        <label>模拟场次 <select value={trials} onChange={event => { setTrials(Number(event.target.value)); }}>
           {BATCH_TRIAL_COUNTS.map(count => <option key={count} value={count}>{count} 场</option>)}
         </select></label>
         <label>随机种子 <input type="number" min={0} max={BATCH_MAX_SEED} step={1} placeholder="留空则自动" value={fixedSeed ?? ''}
@@ -323,38 +359,41 @@ export function BatchRace(): JSX.Element {
           onChange={event => {
             const { valueAsNumber } = event.currentTarget;
             setFixedSeed(Number.isFinite(valueAsNumber) ? Math.min(BATCH_MAX_SEED, Math.max(0, Math.trunc(valueAsNumber))) : undefined);
-            invalidate();
           }} /></label>
         <label>位置调整假设概率 (%) <input type="number" min={0} max={100} step="any" placeholder="不计入"
           value={positionPct ?? ''} onChange={event => {
             const value = event.currentTarget.valueAsNumber;
             setPositionPct(Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : undefined);
-            invalidate();
           }} /></label>
-        {running ? <button className="batch-race-button" type="button" onClick={stop}>停止模拟</button>
-          : <button className="batch-race-button batch-race-start" type="button" onClick={start}>开始批量模拟</button>}
-        {(running || progress) && <span role="status">已模拟 {progress?.completed ?? 0} / {trials} 场 · 种子 {runSeed}</span>}
+        {running && <button className="batch-race-button" type="button" onClick={stop}>停止模拟</button>}
+        <button className="batch-race-button batch-race-start" type="button" onClick={start}>
+          {running ? '重新开始模拟' : '开始批量模拟'}
+        </button>
+        {batch && <span role="status">{running ? '已模拟' : error ? '未完成' : progress?.completed === batch.input.trials ? '已完成' : '已停止'} {progress?.completed ?? 0} / {batch.input.trials} 场 · 种子 {batch.input.seed}</span>}
       </div>
-      {running && <progress aria-label="模拟进度" max={trials} value={progress?.completed ?? 0} />}
+      {batch && <p className="note">本轮 · {batch.input.course.name} · {batch.input.runners.length} 人 · {GROUND_LABEL[batch.environment.groundCondition]} · {WEATHER_LABEL[batch.environment.weather]} · {SEASON_LABEL[batch.environment.season]}
+        {changed && <strong>　配置已修改，下次开始模拟时生效。</strong>}
+      </p>}
+      {running && batch && <progress aria-label="模拟进度" max={batch.input.trials} value={progress?.completed ?? 0} />}
       {error && <p role="alert">{error}</p>}
-      {progress && progress.completed > 0 && <>
+      {batch && progress && progress.completed > 0 && <>
         <div className="table-scroll"><table className="ablation batch-race-results">
-          <thead><tr><th>参赛者</th><th>训练员</th><th>评分</th><th>跑法</th><th>距离适性</th><th>场地适性</th>
+          <thead><tr><th>参赛者</th><th>训练员</th><th>评分</th><th>跑法</th><th>距离适性</th><th>场地适性</th><th>跑法适性</th>
             <th>夺冠</th><th>胜率</th><th>平均名次</th><th>完赛均时（秒）</th><th>出迟率</th></tr></thead>
           <tbody>{progress.rows.map((result, index) => <tr key={index}>
-            <td>{participants[index]!.name}</td>
-            <td className="batch-race-trainer" title={entries[index]?.trainer}>{entries[index]?.trainer?.trim() || '—'}</td>
-            <td>{entries[index]?.rating ?? '—'}</td><td>{TACTIC_LABEL[participants[index]!.tactic]}</td>
-            <td>{participants[index]!.distanceAptitude}</td><td>{participants[index]!.surfaceAptitude}</td>
+            <td>{batch.names[index]}</td>
+            <td className="batch-race-trainer" title={batch.entries[index]?.trainer}>{batch.entries[index]?.trainer?.trim() || '—'}</td>
+            <td>{batch.entries[index]?.rating ?? '—'}</td><td>{TACTIC_LABEL[batch.input.runners[index]!.tactic]}</td>
+            <td>{batch.input.runners[index]!.distanceAptitude}</td><td>{batch.input.runners[index]!.surfaceAptitude}</td><td>{batch.entries[index] ? (batch.input.runners[index]!.tacticAptitude ?? 'A') : '—'}</td>
             <td>{result.wins} / {progress.completed}</td><td>{(result.wins / progress.completed * 100).toFixed(1)}%</td>
             <td>{(result.placeSum / progress.completed).toFixed(2)}</td>
             <td>{result.finishes ? (result.finishSeconds / result.finishes).toFixed(3) : '—'}</td>
             <td>{(result.lateStarts / progress.completed * 100).toFixed(1)}%</td>
           </tr>)}</tbody>
         </table></div>
-        {progress.rows.slice(0, entries.length).map((result, index) => {
-          if (!entries[index]!.skillIds.length) return null;
-          return <details className="batch-race-details" key={index}><summary>{participants[index]!.name} · 技能发动</summary>
+        {progress.rows.slice(0, batch.entries.length).map((result, index) => {
+          if (!batch.entries[index]!.skillIds.length) return null;
+          return <details className="batch-race-details" key={index}><summary>{batch.names[index]} · 技能发动</summary>
             {result.limitedSkills.length > 0 && <p className="note">部分规则或效果未覆盖 · {result.limitedSkills.join('、')}</p>}
             {result.skills.length > 0 ? <ul>{result.skills.map(skill => <li key={skill.id}>
               {skill.name} · {skill.races} / {progress.completed} 场{skill.races > 0 &&
@@ -364,22 +403,22 @@ export function BatchRace(): JSX.Element {
           </details>;
         })}
       </>}
-      {progress?.completed === trials && entries.length > 0 && (
+      {batch && progress?.completed === batch.input.trials && batch.entries.length > 0 && (
         <section className="batch-race-skill-rankings" aria-label="每匹马娘的技能马身排行">
           <h3>技能马身排行</h3>
           <p className="note">触发概率按本批全部场次统计，主数值是至少触发一次的概率，各次数为恰好触发该次数的占比。</p>
           <p className="note">固定每场的马群修正及技能发动时刻，逐项关闭技能效果，统计边际马身。未发动计 0，保留正向回复，两次均完赛才计入马身样本。</p>
-          {entries.map(({ skillIds }, index) => {
+          {batch.entries.map(({ skillIds }, index) => {
             const ranking = rankings[index];
             const calculating = rankingIndex === index;
             return <details className="batch-race-details batch-race-skill-rank" key={index}>
-              <summary>{participants[index]!.name}</summary>
+              <summary>{batch.names[index]}</summary>
               {ranking?.gains !== undefined ? <RaceSkillRankingTable gains={ranking.gains} skillIds={skillIds} trials={ranking.completed} />
                 : skillIds.length === 0 ? <p className="note">未配置技能。</p>
                 : <div className="batch-race-rank-controls">
                   {calculating ? <>
                     <button type="button" className="batch-race-button" onClick={stop}>停止计算排行</button>
-                    <span role="status">已对照 {ranking?.completed ?? 0} / {trials} 场</span>
+                    <span role="status">已对照 {ranking?.completed ?? 0} / {batch.input.trials} 场</span>
                   </> : <button type="button" className="batch-race-button" disabled={rankingIndex !== undefined}
                     onClick={() => startRanking(index)}>计算技能马身排行</button>}
                   {rankingError === index && <p className="note" role="alert">排行未算完，可以重新计算。</p>}

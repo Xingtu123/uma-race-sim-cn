@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
-import { courseFixOf } from '@uma-race-sim/engine';
+import { TacticOptions, tacticHint } from './TacticOptions';
+import { courseFixOf, effectiveStatsOf } from '@uma-race-sim/engine';
 import type { Aptitude, GroundCondition, Motivation, RunawayCompetition, Season, Stats, Tactic, Weather } from '@uma-race-sim/engine';
 import {
   APTITUDES, COURSES, DEBUFF_TIERS, GROUND_LABEL, HEAL_TIERS, MOTIVATION_LABEL, ROTATION_LABEL, SEASON_LABEL, TACTIC_LABEL,
@@ -130,17 +131,13 @@ export function ConfigPanel({ config, onChange, onCharacterSelect }: Props): JSX
                 <option value="normal">双大逃争位（耗体 ×3.5）</option>
                 <option value="rushed">双大逃争位并焦躁（耗体 ×7.7）</option>
               </select>
-              {config.runawayCompetition !== undefined && config.runawayCompetition !== 'none' && (
-                <>
-                  <label htmlFor="cfg-runaway-aptitude">逃马适性</label>
-                  <select id="cfg-runaway-aptitude" value={config.runawayAptitude ?? 'A'}
-                    onChange={e => set({ runawayAptitude: e.target.value as Aptitude })}>
-                    {APTITUDES.map(a => <option key={a} value={a}>{a}</option>)}
-                  </select>
-                </>
-              )}
+
             </>
           )}
+          <label htmlFor="cfg-tapt">跑法适性</label>
+          <select id="cfg-tapt" title={tacticHint} value={config.tacticAptitude ?? 'A'} onChange={e => set({ tacticAptitude: e.target.value as Aptitude })}>
+            <TacticOptions />
+          </select>
           <label htmlFor="cfg-dapt">距离适性</label>
           <select id="cfg-dapt" value={config.distanceAptitude} onChange={e => set({ distanceAptitude: e.target.value as Aptitude })}>
             {APTITUDES.map(a => <option key={a} value={a}>{a}</option>)}
@@ -169,6 +166,7 @@ export function ConfigPanel({ config, onChange, onCharacterSelect }: Props): JSX
         {config.tactic === 'oonige' && config.runawayCompetition !== undefined && config.runawayCompetition !== 'none' && (
           <p className="note">争位情景假定两匹大逃在约 150 米并跑，持续时间由根性、逃马适性和赛道分段决定。</p>
         )}
+        <p className="note">跑法适性修正后智力 {Math.round(effectiveStatsOf(buildRunner({ ...config, skillIds: [] })).wisdom)}（含干劲，不含技能）。单马按相对 A 的分段速度差估算。</p>
         <p className="note">{courseFixNote(config)}</p>
       </section>
 
@@ -254,7 +252,7 @@ export function ConfigPanel({ config, onChange, onCharacterSelect }: Props): JSX
             <p className="note">共用于有临场条件的技能。再发动概率以前一次成功为前提，仍需满足冷却与赛道条件。初始 100% / 0% 与一次发动参考情景一致。</p>
           </>
         )}
-        <SkillPicker
+        <SkillPicker characterId={config.characterId}
           selected={config.skillIds}
           onChange={ids => set({ skillIds: ids })}
           course={findCourse(config.courseId)}

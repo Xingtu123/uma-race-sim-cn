@@ -1,4 +1,4 @@
-import { MOTIVATION_WISDOM_MULT, STAT_SOFT_CAP } from './constants';
+import { aptitudeIndex, RUNAWAY_APTITUDE_DURATION_MOD, MOTIVATION_WISDOM_MULT, STAT_SOFT_CAP } from './constants';
 import { restrictionSatisfied } from './restriction';
 import { hasStartingPassives } from './raceEffects';
 import type { Course, PassiveStat, RunnerConfig, Stats } from './types';
@@ -73,6 +73,11 @@ export function courseFixOf(course: Course | undefined, runner: RunnerConfig, in
   return 1 + sum / refs.length;
 }
 
+export function tacticWisdomDelta(runner: RunnerConfig): number {
+  const factor = RUNAWAY_APTITUDE_DURATION_MOD[aptitudeIndex(runner.tacticAptitude ?? 'A')]!;
+  return softCap(runner.stats.wisdom) * (factor - 1);
+}
+
 export function effectiveStatsOf(runner: RunnerConfig, course?: Course, inert?: ReadonlySet<string>): EffectiveStats {
   const m = MOTIVATION_WISDOM_MULT[runner.motivation];
   const bonus = passiveBonusOf(runner, course, inert);
@@ -82,6 +87,6 @@ export function effectiveStatsOf(runner: RunnerConfig, course?: Course, inert?: 
     stamina: softCap(runner.stats.stamina + bonus.stamina) * m,
     power: softCap(runner.stats.power + bonus.power) * m,
     guts: softCap(runner.stats.guts + bonus.guts) * m,
-    wisdom: softCap(runner.stats.wisdom + bonus.wisdom) * m,
+    wisdom: (softCap(runner.stats.wisdom + bonus.wisdom) + tacticWisdomDelta(runner)) * m,
   };
 }

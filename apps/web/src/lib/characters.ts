@@ -1,3 +1,5 @@
+import { SKILL_POINTS } from './skillPoints';
+import { searchRows } from './search';
 import roster from '../../../../data/character-roster.json';
 import type { Tactic } from '@uma-race-sim/engine';
 import { MAX_SELECTED_SKILLS, SKILLS, skillsForIds, type SkillEntry } from './sim';
@@ -68,8 +70,8 @@ export function characterSkillSelection(card: CharacterCard | undefined, current
   const gold = card?.gold.filter(group => !group.evolutions.some(route => manualBases.has(route))) ?? [];
   const desired = [...(card?.unique ?? []), ...gold.map(group => group.id)].flatMap(skillBranches);
   const characterAddedSkillIds = [...new Set(desired)].filter(id => !manual.includes(id));
-  const skillIds = [...manual, ...characterAddedSkillIds];
-  return skillIds.length <= MAX_SELECTED_SKILLS ? { skillIds, characterAddedSkillIds } : undefined;
+  const skillIds = compatibleSkills([...manual, ...characterAddedSkillIds]);
+  return skillIds.length <= MAX_SELECTED_SKILLS ? { skillIds, characterAddedSkillIds: characterAddedSkillIds.filter(id => skillIds.includes(id)) } : undefined;
 }
 
 export function replaceCharacterSkill(group: CharacterGoldSkill | undefined, nextBaseId: string,
@@ -87,29 +89,12 @@ export function replaceCharacterSkill(group: CharacterGoldSkill | undefined, nex
   return { skillIds, characterAddedSkillIds: [...characterAddedSkillIds, ...replacement] };
 }
 
-function normalize(value: string): string {
-  return value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-}
-
-function fuzzyMatch(text: string, query: string): boolean {
-  const letters = [...query];
-  let index = 0;
-  for (const char of text) {
-    if (char === letters[index]) index++;
-    if (index === letters.length) return true;
-  }
-  return letters.length === 0;
-}
-
 export function characterSearchNames(card: CharacterCard): readonly string[] {
   return [card.name, card.characterName, ...card.aliases, card.id];
 }
 
 export function matchesCharacterSearch(query: string, names: readonly string[]): boolean {
-  const terms = query.trim().split(/\s+/).map(normalize).filter(Boolean);
-  if (terms.length === 0) return true;
-  const normalized = names.map(normalize);
-  return terms.every(term => normalized.some(name => fuzzyMatch(name, term)));
+  return searchRows([names], query, row => row).length > 0;
 }
 
 export interface InheritedUnique {
@@ -135,8 +120,61 @@ export function findInheritedUnique(id: string | null): InheritedUnique | undefi
 }
 
 export function searchInheritedUniques(query: string): readonly InheritedUnique[] {
-  return INHERITED_UNIQUES.filter(({ card, variants }) => matchesCharacterSearch(query, [
+  return searchRows(INHERITED_UNIQUES, query, ({ card, variants }) => [
     ...characterSearchNames(card),
     ...variants.flatMap(skill => [skill.name, skill.nameTrad ?? '', skill.nameJa ?? '']),
-  ]));
+  ]);
+}
+
+const lowerSkills = new Map<string, Set<string>>();
+function localAddLower(id: string, lower: string) {
+  if (!lowerSkills.has(id)) lowerSkills.set(id,new Set());
+  lowerSkills.get(id)!.add(lower);
+}
+for (const [id, cost] of Object.entries(SKILL_POINTS)) {
+  if (cost?.lower) localAddLower(id,cost.lower.id);
+}
+// Some newer skills have no Pt record. Their six-digit IDs share a family prefix.
+const localFamilies = new Map<string, Map<string, SkillEntry>>();
+for (const skill of SKILLS) {
+  const id = baseSkillId(skill.id);
+  if (!/^2\d{5}$/.test(id) || !["normal","rareEvolved"].includes(skill.rarity)) continue;
+  if (skill.name.includes("×") || skill.name==="起跑困难") continue;
+  const prefix = id.slice(0,5);
+  if (!localFamilies.has(prefix)) localFamilies.set(prefix,new Map());
+  localFamilies.get(prefix)!.set(id,skill);
+}
+for (const family of localFamilies.values()) {
+  for (const [id,skill] of family) {
+    for (const [otherId,other] of family) {
+      if (id===otherId || other.rarity!=="normal") continue;
+      if (skill.rarity==="rareEvolved" ||
+          (skill.name.includes("◎") && other.name===skill.name.replace("◎","○"))) {
+        localAddLower(id,otherId);
+      }
+    }
+  }
+}
+for (const card of CHARACTERS) {
+  for (const gold of card.gold) {
+    for (const evolution of gold.evolutions) localAddLower(evolution,gold.id);
+  }
+}
+for (const [id, lower] of lowerSkills) {
+  for (const next of lower) {
+    for (const child of lowerSkills.get(next) ?? []) {
+      if (child!==id) lower.add(child);
+    }
+  }
+}
+export function blockedSkills(ids: readonly string[]) {
+  const blocked = new Set<string>();
+  for (const id of ids) {
+    for (const lower of lowerSkills.get(baseSkillId(id)) ?? []) blocked.add(lower);
+  }
+  return blocked;
+}
+export function compatibleSkills(ids: readonly string[]) {
+  const blocked = blockedSkills(ids);
+  return [...new Set(ids)].filter(id=>!blocked.has(baseSkillId(id)));
 }

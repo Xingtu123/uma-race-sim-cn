@@ -1,4 +1,4 @@
-import { activationRegions, BODY_LENGTH_METERS, hasStartingPassives, isFieldOnly, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
+import { minimumStartSeconds, activationRegions, BODY_LENGTH_METERS, hasStartingPassives, isFieldOnly, isPositiveRecovery, simulate, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, Region, RunnerConfig, SimOptions, SimResult, SkillConfig } from '@uma-race-sim/engine';
 
 /** 在满足区段全长上均匀取点，用于逐位置明细。 */
@@ -210,9 +210,12 @@ export function samplingSpans(skill: SkillConfig, course: Course, reference: Sim
   let earliest = 0;
   if (condition.kind === 'lastSpurt' || ('spurt' in condition && condition.spurt === true)) {
     earliest = reference.spurtStartMeter ?? course.distance;
-  } else if (condition.kind === 'elapsedSec') {
-    const frame = reference.t.findIndex(time => time >= condition.seconds);
-    earliest = frame < 0 || condition.base !== 'start' ? course.distance : reference.x[frame]!;
+  }
+  const seconds = minimumStartSeconds(condition);
+  if (seconds > 0) {
+    const frame = reference.t.findIndex(time => time >= seconds);
+    if (frame < 0 || (condition.kind === 'elapsedSec' && condition.base !== 'start')) return [];
+    earliest = Math.max(earliest, reference.x[frame]!);
   }
   return activationRegions(condition, course)
     .map(([start, end]): Region => [Math.max(start, earliest), Math.min(end, course.distance)])

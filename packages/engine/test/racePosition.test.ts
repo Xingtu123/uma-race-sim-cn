@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { createRaceBatch, sampleWindows } from '../src/raceBatch';
-import { courseAdvance, createPosition, threatens } from '../src/racePosition';
+import { countsForPass, courseAdvance, createPosition, threatens } from '../src/racePosition';
 import { freshRunner, speedSkill } from './fixtures';
 import type { Course } from '../src/types';
 
@@ -32,6 +32,21 @@ test('直线按段抽取，弯道最多四个不重叠的十米窗口', () => {
 test('内道不扣距离，跨弯道两端只对弧线计额外路程', () => {
   expect(courseAdvance(course, 290, 220, 0)).toBe(220);
   expect(courseAdvance(course, 290, 220 + Math.PI, 2)).toBeCloseTo(220);
+});
+
+test('京都 3000 米普通逃可追越前方大逃，仍受智力抽选和位置保持区间限制', () => {
+  const pace = (gap: number, roll: number, x = 500) => {
+    const p = createPosition('nige', 3000, 1200, 1200, 1200, false, () => roll, () => 0);
+    const target = countsForPass('nige', 'oonige', gap) ? -gap : Infinity;
+    return p.pace(26, x, false, 'oonige', 5, gap, target, false, false);
+  };
+  expect(pace(8, 0)).toBe(1.05);
+  expect(pace(8, .99)).toBe(1);
+  expect(pace(8, 0, 1250)).toBe(1);
+  expect(countsForPass('nige', 'oonige', -2)).toBe(false);
+  expect(countsForPass('oonige', 'nige', 8)).toBe(false);
+  expect(countsForPass('nige', 'nige', 8)).toBe(true);
+  expect(countsForPass('sashi', 'oonige', 8)).toBe(false);
 });
 
 test('大逃防守有距离退出、冷却与位置保持终点', () => {

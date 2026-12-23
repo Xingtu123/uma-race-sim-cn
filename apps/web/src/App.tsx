@@ -1,3 +1,4 @@
+import { compatibleSkills } from './lib/characters';
 import { useEffect, useMemo, useState } from 'react';
 import { BODY_LENGTH_METERS, simulate } from '@uma-race-sim/engine';
 import type { SimResult } from '@uma-race-sim/engine';
@@ -27,13 +28,13 @@ export function App(): JSX.Element {
   const [plotArea, setPlotArea] = useState<{ left: number; width: number } | undefined>(undefined);
 
   const course = useMemo(() => findCourse(config.courseId), [config.courseId]);
-  const { stats, tactic, runawayCompetition, runawayAptitude, distanceAptitude, surfaceAptitude, motivation,
+  const { stats, tactic, runawayCompetition, tacticAptitude, distanceAptitude, surfaceAptitude, motivation,
     groundCondition, weather, season, courseFix, healPlan, skillIds } = config;
   const character = findCharacter(config.characterId);
   const rankingRunner = useMemo(
-    () => buildRunner({ stats, tactic, runawayCompetition, runawayAptitude, distanceAptitude, surfaceAptitude,
+    () => buildRunner({ stats, tactic, runawayCompetition, tacticAptitude, distanceAptitude, surfaceAptitude,
       motivation, groundCondition, weather, season, courseFix, healPlan, skillIds: [] }),
-    [stats, tactic, runawayCompetition, runawayAptitude, distanceAptitude, surfaceAptitude,
+    [stats, tactic, runawayCompetition, tacticAptitude, distanceAptitude, surfaceAptitude,
       motivation, groundCondition, weather, season, courseFix, healPlan],
   );
   const { runner, skillOrder, manualPositions, result, report, soloRows, groupSteps, calculating, describePoint } =
@@ -96,8 +97,9 @@ export function App(): JSX.Element {
     setSavedConfig(previous => {
       const selected = previous.config.skillIds;
       const missing = ids.filter(id => !selected.includes(id));
-      if (missing.length === 0 || selected.length + missing.length > MAX_SELECTED_SKILLS) return previous;
-      return { ...previous, config: { ...previous.config, skillIds: [...selected, ...missing] } };
+      const idsToKeep = compatibleSkills([...selected, ...missing]);
+      if (missing.length === 0 || idsToKeep.length > MAX_SELECTED_SKILLS) return previous;
+      return { ...previous, config: { ...previous.config, skillIds: idsToKeep, characterAddedSkillIds: previous.config.characterAddedSkillIds?.filter(id => idsToKeep.includes(id)) } };
     });
   };
 
@@ -116,7 +118,7 @@ export function App(): JSX.Element {
     const surfA = simulate(course, { ...runner, surfaceAptitude: 'A' }, options);
     const diff = (s: SimResult, a: SimResult) =>
       ((a.finishTimeSec - s.finishTimeSec) * s.spurtTargetSpeed) / BODY_LENGTH_METERS;
-    return { distance: diff(distS, distA), surface: diff(surfS, surfA) };
+    return { distance: diff(distS, distA), surface: diff(surfS, surfA), tactic: diff(simulate(course, { ...runner, tacticAptitude: 'S' }, options), simulate(course, { ...runner, tacticAptitude: 'A' }, options)) };
   }, [course, runner, manualPositions]);
 
   /**
@@ -144,7 +146,7 @@ export function App(): JSX.Element {
     <div className="app">
       <header className="app-header">
         <div className="app-heading">
-          <h1>uma-race-sim · 赛马娘赛道模拟器</h1>
+          <h1>uma-race-sim · 赛马娘赛道模拟</h1>
           <span className="sub">
             单马确定性期望模型 · 赛道补正按门槛属性自动计算 · 与游戏实录基准偏差 0.26s · v0.3 开发版
           </span>
@@ -183,9 +185,9 @@ export function App(): JSX.Element {
             </b> 马身(约)
           </span>
         )}
-        <span className="item" title="同配置下分别以适性 S 与 A 模拟:距离适性影响终盘/末脚速度与加速度,场地适性影响加速度;正值 = S 比 A 快">
+        <span className="item" title="同配置下分别以适性 S 与 A 模拟:距离适性影响终盘/末脚速度与加速度,场地适性影响加速度，跑法适性修正比赛智力。正值表示 S 比 A 快">
           适性 S−A:距离 <b>{signedBodies(aptCompare.distance)}</b> / 场地{' '}
-          <b>{signedBodies(aptCompare.surface)}</b> 马身
+          <b>{signedBodies(aptCompare.surface)}</b> / 跑法 <b>{signedBodies(aptCompare.tactic)}</b> 马身
         </span>
         <span
           className={`item ${staminaJudge.verdict === 'safe' ? '' : 'warn'}`}
@@ -234,6 +236,9 @@ export function App(): JSX.Element {
             <div className="skill-gain-heading">
               <h2>每技能马身收益</h2>
               <div className="aptitude-gains" aria-label="适性 S 对比 A">
+                <span title="固定当前属性、技能及手动发动位置，只改跑法适性，以 S 相对 A 节省的时间换算马身。">
+                  跑法 S（对比 A） <b className={aptCompare.tactic >= 0 ? 'pos' : 'neg'}>{signedBodies(aptCompare.tactic)} 马身</b>
+                </span>
                 <span title="固定当前属性、技能及手动发动位置，只改场地适性，以 S 相对 A 节省的时间换算马身。">
                   场地 S（对比 A） <b className={aptCompare.surface >= 0 ? 'pos' : 'neg'}>
                     {signedBodies(aptCompare.surface)} 马身
@@ -261,7 +266,7 @@ export function App(): JSX.Element {
             )}
           </section>
         </div>
-        <SkillRanking key={resetVersion} course={course} runner={rankingRunner} selected={skillIds}
+        <SkillRanking characterId={config.characterId} key={resetVersion} course={course} runner={rankingRunner} selected={skillIds}
           hintLevels={hintLevels} conditionalRates={config.conditionalRates} onHintChange={changeHintLevel} onAdd={addRankedSkill} />
       </div>
 

@@ -23,10 +23,11 @@ import {
   dynamicSatisfied,
   inRegion,
   manualActivationRegions,
+  minimumStartSeconds,
   type FrameState,
 } from './conditions';
 import { isFollowUp, selectAlternative } from './alternatives';
-import { effectiveStatsOf, passiveBonusOf } from './effstats';
+import { tacticWisdomDelta, effectiveStatsOf, passiveBonusOf } from './effstats';
 import { phaseAt } from './phase';
 import { baseIdOf, prereqSatisfied, startingGreenSkills } from './prereq';
 import { applyGateEffects, hasStartingPassives, isFieldOnly, isGateEffect } from './raceEffects';
@@ -221,6 +222,9 @@ export function createRunnerSimulation(course: Course, runner: RunnerConfig, opt
   const late = course.phaseBounds.lateStart;
   const eff = effectiveStatsOf(runner, course, inert);
   // 有效属性和适性在同一次模拟中固定，阶段基础值只计算一次。
+  const adjustment = tacticWisdomDelta(runner) * MOTIVATION_WISDOM_MULT[runner.motivation];
+  const sectionValue = (wit: number) => wit / 5500 * Math.log10(Math.max(1, wit) / 10);
+  const sectionDelta = adjustment === 0 ? 0 : baseV * (sectionValue(eff.wisdom) - sectionValue(eff.wisdom - adjustment)) / 100;
   const phaseSpeeds = ([0, 1, 2] as const).map(phase => phaseTargetSpeed(course, runner, phase, inert));
   const flatAcceleration = ([0, 1, 2] as const).map(phase => baseAccelOf(course, runner, phase, false, inert));
   const uphillAcceleration = ([0, 1, 2] as const).map(phase => baseAccelOf(course, runner, phase, true, inert));
@@ -236,7 +240,7 @@ export function createRunnerSimulation(course: Course, runner: RunnerConfig, opt
   const competition = runner.tactic === 'oonige' ? runner.runawayCompetition ?? 'none' : 'none';
   const competitionEndM = course.distance * 9 / 24;
   const competitionDuration = Math.sqrt(700 * eff.guts) * 0.012 *
-    RUNAWAY_APTITUDE_DURATION_MOD[aptitudeIndex(runner.runawayAptitude ?? 'A')]!;
+    RUNAWAY_APTITUDE_DURATION_MOD[aptitudeIndex(runner.tacticAptitude ?? runner.runawayAptitude ?? 'A')]!;
   const competitionSpeed = Math.pow(500 * eff.guts, 0.6) * 0.0001;
   const competitionDrain = competition === 'rushed' ? 7.7 : 3.5;
   let competitionStart: { meter: number; time: number } | undefined;
@@ -405,8 +409,8 @@ export function createRunnerSimulation(course: Course, runner: RunnerConfig, opt
     } else {
       target = phaseSpeeds[p2]!;
     }
+    if (!spurtOn) target += field?.sectionBonus ?? sectionDelta;
     if (field) {
-      if (!spurtOn) target += field.sectionBonus ?? 0;
       target *= field.paceMultiplier;
     }
     target += targetSpeedBonus(buffs, t);
@@ -487,13 +491,16 @@ export function createRunnerSimulation(course: Course, runner: RunnerConfig, opt
       if (activationTimes !== undefined) {
         if (t < (activationTimes.get(s.id)?.[idx] ?? Infinity)) continue;
       } else if (once ? activated.has(activationKey) : (readyAt.get(activationKey) ?? 0) > t) continue;
-      // 位置采样(消融):强制首次发动位置——未到指定位置前压制规则发动,到达即发动(跳过区段/动态判定)
+      // 手动位置和对照位置只允许在首次跨过指定点时尝试，不能绕过开赛时间。
       if (missedManual.has(s.id)) continue;
       const manualM = manualPositions.get(s.id);
       const sample = manualM === undefined ? samples.get(s.id) : undefined;
       const overrideM = manualM ?? sample?.meter ?? positionOverrides?.get(s.id);
       if (overrideM !== undefined && !overrideFired.has(s.id)) {
         if (x < overrideM) continue;
+        const minTime = minimumStartSeconds(s.condition);
+        if (sample === undefined && minTime > 0 &&
+            (frame.t < minTime || (previousX >= overrideM && x > 0))) continue;
         if (s.alternatives && (!candidateRegions.get(s)!.some(r => inRegion(r, overrideM)) ||
             !dynamicSatisfied(s.condition, frame) || !prereqOk(s))) continue;
         // 区间内选中的点以首个跨过该点的模拟帧发动，与手动指定一致。

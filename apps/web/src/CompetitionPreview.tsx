@@ -1,3 +1,6 @@
+import { TacticOptions, tacticHint } from './components/TacticOptions';
+import { CourseInfo } from './components/CourseInfo';
+import { compatibleSkills } from './lib/characters';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { realStraights } from '@uma-race-sim/engine';
@@ -31,6 +34,7 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
   const environment = environmentEditable ? adjustedEnvironment : event.environment;
   const [stats, setStats] = useState(DEFAULT_CONFIG.stats);
   const [distanceAptitude, setDistanceAptitude] = useState(DEFAULT_CONFIG.distanceAptitude);
+  const [tacticAptitude, setTacticAptitude] = useState<typeof DEFAULT_CONFIG.distanceAptitude>('A');
   const [surfaceAptitude, setSurfaceAptitude] = useState(DEFAULT_CONFIG.surfaceAptitude);
   const [motivation, setMotivation] = useState(DEFAULT_CONFIG.motivation);
   const [hintLevels, setHintLevels] = useState<HintLevels>({});
@@ -46,13 +50,13 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
     }
   }, [section]);
   const runners = useMemo(() => new Map(COMPETITION_TACTICS.map(style => [style, buildRunner({
-    ...DEFAULT_CONFIG, ...environment, tactic: style, stats, distanceAptitude, surfaceAptitude, motivation,
-  })])), [environment, stats, distanceAptitude, surfaceAptitude, motivation]);
+    ...DEFAULT_CONFIG, ...environment, tactic: style, stats, distanceAptitude, surfaceAptitude, tacticAptitude, motivation,
+  })])), [environment, stats, distanceAptitude, surfaceAptitude, tacticAptitude, motivation]);
 
   function addTrialSkills(ids: readonly string[]): boolean {
-    const skillIds = [...new Set([...trial.skillIds, ...ids])];
+    const skillIds = compatibleSkills([...trial.skillIds, ...ids]);
     if (skillIds.length > MAX_SELECTED_SKILLS) return false;
-    if (skillIds.length > trial.skillIds.length) setTrial(current => ({ ...current, skillIds }));
+    setTrial(current => ({ ...current, skillIds }));
     return true;
   }
 
@@ -67,7 +71,10 @@ export function CompetitionEvent({ event }: { event: Competition }): JSX.Element
     <label>距离适性 <select value={distanceAptitude} onChange={event => setDistanceAptitude(event.target.value as typeof distanceAptitude)}>
       {APTITUDES.map(value => <option key={value}>{value}</option>)}
     </select></label>
-    <label>场地适性 <select value={surfaceAptitude} onChange={event => setSurfaceAptitude(event.target.value as typeof surfaceAptitude)}>
+    <label>跑法适性 <select title={tacticHint} value={tacticAptitude} onChange={event => setTacticAptitude(event.target.value as typeof tacticAptitude)}>
+              <TacticOptions />
+            </select></label>
+            <label>场地适性 <select value={surfaceAptitude} onChange={event => setSurfaceAptitude(event.target.value as typeof surfaceAptitude)}>
       {APTITUDES.map(value => <option key={value}>{value}</option>)}
     </select></label>
     <label>干劲 <select value={motivation} onChange={event => setMotivation(event.target.value as typeof motivation)}>
@@ -211,6 +218,7 @@ function CompetitionCourseTrial({
           </div>
           {runnerControls}
         </div>
+        <CourseInfo course={course} environment={environment} />
         <TrackBar course={course} tall activations={result.activations} skillOrder={skillOrder}
           spurtStartMeter={result.spurtStartMeter} spurtStartSec={result.spurtStartSec} exhaustedAtMeter={result.exhaustedAtMeter}
           staminaConservationAtMeter={result.staminaConservationAtMeter}
@@ -259,6 +267,7 @@ export function CompetitionPreview({ eventId }: { eventId?: string } = {}): JSX.
             {COMPETITIONS.map(item => (
               <li key={item.id}>
                 <a className="competition-gallery-card" href={`${COMPETITION_HREF}/${item.id}`}>
+                  {item.banner !== undefined && <span className="mode-label">{item.name}</span>}
                   {item.banner !== undefined && <img className="competition-gallery-banner" src={item.banner.image} alt="" />}
                   <div className="competition-gallery-caption">
                     <h2>{item.name}</h2>

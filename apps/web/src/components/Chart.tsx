@@ -1,3 +1,4 @@
+import { useDarkTheme } from '../lib/theme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SimResult } from '@uma-race-sim/engine';
 import uPlot from 'uplot';
@@ -73,6 +74,7 @@ function makeTooltipPlugin(
 
 /** 速度 + 剩余体力 双轴曲线(横轴=距离),悬浮显示具体数值;悬停与赛道条双向联动 */
 export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Props): JSX.Element {
+  const dark = useDarkTheme();
   const { x, t, v, hp, maxHp, exhaustedAtMeter, staminaConservationAtMeter } = result;
   const markers = useMemo(() => staminaMarkers({ exhaustedAtMeter, staminaConservationAtMeter }),
     [exhaustedAtMeter, staminaConservationAtMeter]);
@@ -109,12 +111,24 @@ export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Pro
       plugins: [makeTooltipPlugin(() => tip, () => hoverCb.current, t, v)],
       hooks: {
         ready: [u => {
+          const width = Math.min(64, u.over.clientWidth);
+          let previous: number | undefined;
           for (const { kind, meter } of markers) {
+            const x = u.valToPos(meter, 'x');
+            const left = Math.max(0, Math.min(u.over.clientWidth - width, x - width / 2));
+            const caption = document.createElement('span');
+            caption.className = 'stamina-event-label';
+            caption.textContent = kind === 'conservation' ? '耐力温存' : '耐力耗尽';
+            caption.style.width = width + 'px';
+            caption.style.left = (left - x - 1) + 'px';
+            caption.style.top = previous !== undefined && Math.abs(left - previous) < width + 6 ? '30px' : '6px';
+            previous = left;
             const marker = document.createElement('div');
             marker.className = 'stamina-marker chart-stamina-marker';
             marker.dataset.staminaEvent = kind;
             marker.setAttribute('aria-hidden', 'true');
             marker.style.left = `${u.valToPos(meter, 'x')}px`;
+            marker.appendChild(caption);
             u.over.appendChild(marker);
           }
         }],
@@ -124,14 +138,14 @@ export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Pro
         {
           label: '速度 m/s',
           scale: 'v',
-          stroke: '#2563eb',
+          stroke: dark ? '#80b6ff' : '#2563eb',
           width: 2,
           value: (u, v) => (v == null ? '--' : `${v.toFixed(2)} m/s`),
         },
         {
           label: '剩余体力 %',
           scale: 'pct',
-          stroke: '#d97706',
+          stroke: dark ? '#ffc16b' : '#d97706',
           width: 1.5,
           dash: [5, 4],
           value: (u, v) => (v == null ? '--' : `${v.toFixed(1)} %`),
@@ -140,22 +154,22 @@ export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Pro
       axes: [
         {
           label: 'm',
-          stroke: '#6b7280',
-          grid: { stroke: '#e5e7eb' },
-          ticks: { stroke: '#e5e7eb' },
+          stroke: dark ? '#becbd9' : '#6b7280',
+          grid: { stroke: dark ? '#394b5c' : '#e5e7eb' },
+          ticks: { stroke: dark ? '#394b5c' : '#e5e7eb' },
           values: (u, vals) => vals.map(v => String(Math.round(v))),
         },
-        { scale: 'v', label: 'm/s', stroke: '#2563eb', grid: { show: false }, ticks: { stroke: '#e5e7eb' } },
-        { scale: 'pct', label: '%', side: 1, stroke: '#d97706', grid: { show: false }, ticks: { stroke: '#e5e7eb' } },
+        { scale: 'v', label: 'm/s', stroke: dark ? '#80b6ff' : '#2563eb', grid: { show: false }, ticks: { stroke: dark ? '#394b5c' : '#e5e7eb' } },
+        { scale: 'pct', label: '%', side: 1, stroke: dark ? '#ffc16b' : '#d97706', grid: { show: false }, ticks: { stroke: dark ? '#394b5c' : '#e5e7eb' } },
         {
           scale: 'x',
           side: 0,
           size: 25,
           label: '时间（秒）',
           labelSize: 18,
-          stroke: '#6b7280',
+          stroke: dark ? '#becbd9' : '#6b7280',
           grid: { show: false },
-          ticks: { stroke: '#cbd5e1' },
+          ticks: { stroke: dark ? '#394b5c' : '#cbd5e1' },
           splits: (_u, _axis, min, max) => [...ticks.keys()].filter(meter => meter >= min && meter <= max),
           values: (_u, meters) => meters.map(meter => ticks.get(meter) ?? ''),
         },
@@ -175,7 +189,7 @@ export function Chart({ distance, result, hoverMeter, onHover, onPlotArea }: Pro
       u.destroy();
       if (tip.parentElement === el) el.removeChild(tip);
     };
-  }, [width, distance, x, t, v, hpPct, markers]);
+  }, [dark, width, distance, x, t, v, hpPct, markers]);
 
   // 两图联动:赛道条悬停 → 曲线图光标移到对应距离(setCursor 吸附最近数据点并触发 tooltip)
   useEffect(() => {

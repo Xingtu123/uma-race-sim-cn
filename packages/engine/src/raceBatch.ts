@@ -1,9 +1,9 @@
 import { nearRank, canChase, raceDynamics } from './raceDynamics';
 import { CW, HL, gateLane, newLaneSpace, considerLaneSpace, createLaneMotion, nextRaceLane, laneLimit, duelCheck, type LaneRunner } from './raceLane';
-import { createPosition, threatens } from './racePosition';
+import { countsForPass, createPosition, threatens } from './racePosition';
 import { activationRegions, courseCornerNumber, type FrameState, type Region } from './conditions';
 import { BODY_LENGTH_METERS, DT, MOTIVATION_WISDOM_MULT, RUNAWAY_APTITUDE_DURATION_MOD, aptitudeIndex } from './constants';
-import { effectiveStatsOf, softCap } from './effstats';
+import { tacticWisdomDelta, effectiveStatsOf, softCap } from './effstats';
 import { mergeAlternatives } from './alternatives';
 import { baseIdOf, startingGreenSkills } from './prereq';
 import { compileRaceRule, isLuckySeven, raceRestriction, withRaceEffects, type FieldObservation, type RaceSkillRule } from './raceConditions';
@@ -64,10 +64,22 @@ export interface RaceSkillRankingProgress {
   readonly gains?: readonly RaceSkillGain[];
 }
 
+const SEED_STEP = 0x6d2b79f5;
+
+/** 每场恰好从主随机流取一次种子。跳到连续区间的开头，分片数不影响样本。 */
+export function splitRaceBatch(input: RaceBatchRequest, count: number): RaceBatchRequest[] {
+  const size = Math.max(1, Math.min(input.trials, Math.trunc(count)));
+  return Array.from({ length: size }, (_, i) => {
+    const begin = Math.floor(i * input.trials / size);
+    return { ...input, trials: Math.floor((i + 1) * input.trials / size) - begin,
+      seed: (input.seed + Math.imul(begin, SEED_STEP)) >>> 0 };
+  });
+}
+
 export function createRaceRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
+    state = (state + SEED_STEP) >>> 0;
     let mixed = Math.imul(state ^ state >>> 15, state | 1);
     mixed ^= mixed + Math.imul(mixed ^ mixed >>> 7, mixed | 61);
     return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
@@ -177,7 +189,7 @@ const EMPTY_START: FrameState = { t: 0, x: 0, phase: 0, isSpurt: false };
 function enterRace(course: Course, entry: PreparedRunner, seed: number, index: number, gate: number, count: number) {
   const random = createRaceRandom(seed);
   const rawDelay = random() * 0.1;
-  const wisdom = Math.max(1, softCap(entry.runner.stats.wisdom) * MOTIVATION_WISDOM_MULT[entry.runner.motivation]);
+  const wisdom = Math.max(1, (softCap(entry.runner.stats.wisdom) + tacticWisdomDelta(entry.runner)) * MOTIVATION_WISDOM_MULT[entry.runner.motivation]);
   const rushChance = Math.min(1, (6.5 / Math.log10(0.1 * wisdom + 1)) ** 2 / 100);
   const rushFrom = random() < rushChance ? course.distance * (2 + Math.floor(random() * 8)) / 24 : Infinity;
   const field: FieldObservation = {
@@ -246,7 +258,7 @@ function enterRace(course: Course, entry: PreparedRunner, seed: number, index: n
   });
   const { guts, power, wisdom: wit } = effectiveStatsOf(runner, course);
   const spotDuration = Math.sqrt(700 * guts) * 0.012 *
-    RUNAWAY_APTITUDE_DURATION_MOD[aptitudeIndex(runner.runawayAptitude ?? 'A')]!;
+    RUNAWAY_APTITUDE_DURATION_MOD[aptitudeIndex(runner.tacticAptitude ?? runner.runawayAptitude ?? 'A')]!;
   const effects: RaceFrameEffects = { paceMultiplier: 1, speedBonus: 0, accelerationBonus: 0, speedLimit: Infinity, drainMultiplier: 1 };
   const paceRandom = createRaceRandom(seed ^ 0x91e10da5);
   return { index, gate, field, runner, delay, rawDelay, gateEffects, simulation, effects, random, runtime, rushFrom, greens,
@@ -273,7 +285,7 @@ function updateField(course: Course, active: readonly RaceRunner[], horse: RaceR
   let chase: RaceRunner | undefined;
   let spot = false;
   const finalStraight = course.straights?.at(-1)?.start ?? course.corners.at(-1)?.end ?? 0;
-  let sameGap = Infinity, sameNear = false, threat = false, matched = false;
+  let passGap = Infinity, sameNear = false, threat = false, matched = false;
   let side = false;
   const space = newLaneSpace();
   field.aheadGap = Infinity;
@@ -292,10 +304,10 @@ function updateField(course: Course, active: readonly RaceRunner[], horse: RaceR
     const sameLane = Math.abs(lateral) < 1.5 * HL;
     if (gap > 0) field.aheadGap = Math.min(field.aheadGap, gap);
     if (gap < 0) field.behindGap = Math.min(field.behindGap, -gap);
-    if (horse.runner.tactic === other.runner.tactic) {
-      sameGap = Math.min(sameGap, -gap);
-      if (Math.abs(gap) < 10) sameNear = true;
+    if (countsForPass(horse.runner.tactic, other.runner.tactic, gap)) {
+      passGap = Math.min(passGap, -gap);
     }
+    if (horse.runner.tactic === other.runner.tactic && Math.abs(gap) < 10) sameNear = true;
     if (threatens(horse.runner.tactic, other.runner.tactic, -gap, course.distance)) threat = true;
     if (Math.abs(gap) < 3 && Math.abs(lateral) < 3 * HL) {
       field.near++;
@@ -358,7 +370,7 @@ function updateField(course: Course, active: readonly RaceRunner[], horse: RaceR
   }
 
   effects.paceMultiplier = horse.position.pace(time, meter, horse.rank === 1, active[0]!.runner.tactic,
-    field.behindGap, field.leadGap, sameGap, horse.simulation.speedSkill, field.rushed);
+    field.behindGap, field.leadGap, passGap, horse.simulation.speedSkill, field.rushed);
   horse.nextLane = nextRaceLane(horse, space, course, horse.rank, horse.motion, horse.simulation.navigation(),
     effects.paceMultiplier < 1);
   field.moving = lane !== horse.nextLane;
@@ -456,15 +468,20 @@ function runField(course: Course, prepared: readonly PreparedRunner[], raceSeed:
 }
 
 function prepareBatch({ course, runners, rules, trials, seed, positionChance }: RaceBatchRequest) {
-  if (runners.length < 2 || runners.length > 12 || !Number.isInteger(trials) || trials < 1 || trials > 1000) {
-    throw new RangeError('比赛需要 2～12 名参赛者，模拟场次范围为 1～1000。');
+  if (runners.length < 2 || runners.length > 12 || !Number.isInteger(trials) || trials < 1 || trials > 5000) {
+    throw new RangeError('比赛需要 2～12 名参赛者，模拟场次范围为 1～5000。');
   }
   const random = createRaceRandom(seed);
   return { prepared: runners.map(runner => prepareRunner(course, runner, rules, runners, positionChance)),
     nextRaceSeed: () => Math.floor(random() * 4294967296) };
 }
 
-export function createRaceBatch(input: RaceBatchRequest) {
+export interface RaceBatchPart extends RaceBatchProgress {
+  finishTimes: number[][];
+}
+
+export function createRaceBatch(input: RaceBatchRequest, recordTimes = false) {
+  const finishTimes = input.runners.map(() => [] as number[]);
   const { course, trials } = input;
   const { prepared, nextRaceSeed } = prepareBatch(input);
   const rows: RaceTally[] = prepared.map(runner => ({
@@ -488,6 +505,7 @@ export function createRaceBatch(input: RaceBatchRequest) {
       if (horse.delay >= 0.08) row.lateStarts++;
       if (finished) {
         row.finishSeconds += result.finishTimeSec;
+        if (recordTimes) finishTimes[horse.index]!.push(result.finishTimeSec);
         row.finishes++;
       }
       const seen = new Set<string>();
@@ -507,12 +525,28 @@ export function createRaceBatch(input: RaceBatchRequest) {
   }
 
   return {
+    finishTimes,
     run(count: number): RaceBatchProgress {
       const end = Math.min(trials, completed + count);
       while (completed < end) race();
       return { completed, rows };
     },
   };
+}
+
+export interface RaceSkillSamples {
+  skillId: string;
+  samples: number[];
+  activationCounts: number[] | null;
+}
+
+export function summarizeSkillSamples({ skillId, samples, activationCounts }: RaceSkillSamples): RaceSkillGain {
+  const n = samples.length;
+  if (n === 0) return { skillId, samples: 0, max: null, mean: null, median: null, activationCounts };
+  samples.sort((a, b) => a - b);
+  return { skillId, samples: n, activationCounts,
+    max: samples[n - 1]!, mean: samples.reduce((sum, value) => sum + value, 0) / n,
+    median: (samples[Math.floor((n - 1) / 2)]! + samples[Math.floor(n / 2)]!) / 2 };
 }
 
 export function createRaceSkillRanking(input: RaceBatchRequest, runnerIndex: number) {
@@ -616,21 +650,21 @@ export function createRaceSkillRanking(input: RaceBatchRequest, runnerIndex: num
   }
 
   const compare = compareRaces();
+  function advance(count: number) {
+    for (let task = 0; task < count && completed < trials; task++) compare.next();
+    return completed;
+  }
+  function samples(): RaceSkillSamples[] {
+    return [...groups.values()].map(group => ({
+      skillId: group.skillId, samples: group.samples,
+      activationCounts: group.supported ? Array.from(group.activationCounts, count => count ?? 0) : null,
+    }));
+  }
   return {
+    advance, samples,
     run(count: number): RaceSkillRankingProgress {
-      for (let task = 0; task < count && completed < trials; task++) compare.next();
-      if (completed < trials) return { completed };
-      const gains = [...groups.values()].map((group): RaceSkillGain => {
-        const { skillId, samples } = group;
-        const activationCounts = group.supported ? Array.from(group.activationCounts, count => count ?? 0) : null;
-        const n = samples.length;
-        if (n === 0) return { skillId, samples: 0, max: null, mean: null, median: null, activationCounts };
-        samples.sort((a, b) => a - b);
-        return { skillId, samples: n, activationCounts,
-          max: samples[n - 1]!, mean: samples.reduce((sum, value) => sum + value, 0) / n,
-          median: (samples[Math.floor((n - 1) / 2)]! + samples[Math.floor(n / 2)]!) / 2 };
-      });
-      return { completed, gains };
+      advance(count);
+      return completed < trials ? { completed } : { completed, gains: samples().map(summarizeSkillSamples) };
     },
   };
 }

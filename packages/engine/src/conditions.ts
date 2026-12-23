@@ -302,8 +302,14 @@ export function sampleableSpans(cond: SkillCondition, course: Course): readonly 
   return spans.length > 0 ? spans : null;
 }
 
+export function minimumStartSeconds(cond: SkillCondition): number {
+  if (cond.kind === 'elapsedSec') return cond.seconds;
+  return 'minElapsedSec' in cond ? cond.minElapsedSec ?? 0 : 0;
+}
+
 /** 区间命中后的动态谓词;返回 true 表示本帧可发动 */
 export function dynamicSatisfied(cond: SkillCondition, s: FrameState): boolean {
+  if ('minElapsedSec' in cond && s.t < (cond.minElapsedSec ?? 0)) return false;
   switch (cond.kind) {
     case 'elapsedSec':
       // v0.1 精确层仅支持基准=起步;其余基准属近似层,由数据侧标记 approx

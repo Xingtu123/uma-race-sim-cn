@@ -1,3 +1,5 @@
+import { searchRows } from '../lib/search';
+import { blockedSkills, compatibleSkills } from '../lib/characters';
 import { useMemo, useState } from 'react';
 import { raceRestriction, skillApplicable } from '@uma-race-sim/engine';
 import type { Course, RunnerConfig } from '@uma-race-sim/engine';
@@ -6,6 +8,7 @@ import { MAX_SELECTED_SKILLS, SKILLS, describePrereq, describeUndetermined, prec
 import { SkillBadge } from './SkillBadge';
 
 interface Props {
+  characterId?: string;
   sameField?: boolean;
   selected: readonly string[];
   onChange: (ids: readonly string[]) => void;
@@ -16,7 +19,7 @@ interface Props {
 }
 
 /** 技能搜索点选:简中/繁中/日文三语匹配,显示发动条件与效果数值 */
-export function SkillPicker({ selected, onChange, course, runner, evolution, sameField }: Props): JSX.Element {
+export function SkillPicker({ characterId, selected, onChange, course, runner, evolution, sameField }: Props): JSX.Element {
   const [query, setQuery] = useState('');
   const [evolutionMenu, setEvolutionMenu] = useState<string>();
   const [evolutionError, setEvolutionError] = useState(false);
@@ -25,16 +28,13 @@ export function SkillPicker({ selected, onChange, course, runner, evolution, sam
   const activeRunaway = (s: SkillEntry) => s.id === '202051' && runner.tactic === 'oonige';
   const okOf = (s: SkillEntry): boolean => activeRunaway(s) || (s.alternatives ?? [s]).some(a => skillApplicable(forMode(a), course, runner));
 
+  const blocked = blockedSkills(selected);
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q === '') return [];
-    return SKILLS.filter(
-      s =>
-        s.name.toLowerCase().includes(q) ||
-        (s.nameJa ?? '').toLowerCase().includes(q) ||
-        (s.nameTrad ?? '').toLowerCase().includes(q),
-    ).slice(0, 40);
-  }, [query]);
+    return searchRows(characterId ? SKILLS.filter(s => !s.rarity.startsWith('unique') || s.rarity === 'uniqueHeir') : SKILLS,
+      q, s => [s.name, s.nameJa, s.nameTrad, s.id]).slice(0, 40);
+  }, [query, characterId]);
 
   const selectedSkills = useMemo(() => skillsForIds(selected), [selected]);
 
@@ -63,7 +63,10 @@ export function SkillPicker({ selected, onChange, course, runner, evolution, sam
       selectEvolution(gold, baseId);
       return;
     }
-    if (selected.length < MAX_SELECTED_SKILLS) onChange([...selected, id]);
+    if (blocked.has(baseId)) return;
+    const next = compatibleSkills([...selected, id]);
+    if (next.length <= MAX_SELECTED_SKILLS) onChange(next);
+    else setEvolutionError(true);
   };
 
   return (
@@ -71,7 +74,7 @@ export function SkillPicker({ selected, onChange, course, runner, evolution, sam
       <input
         type="text"
         aria-label="搜索技能"
-        placeholder={`搜索技能(简中/繁中/日文名),已选 ${selected.length}/${MAX_SELECTED_SKILLS}`}
+        placeholder={`搜索技能名 / 拼音 / 首字母，已选 ${selected.length}/${MAX_SELECTED_SKILLS}`}
         value={query}
         onChange={e => setQuery(e.target.value)}
       />
@@ -81,11 +84,12 @@ export function SkillPicker({ selected, onChange, course, runner, evolution, sam
             <div
               key={s.id}
               className={`skill-item${selected.includes(s.id) ? ' selected' : ''}${(s.precision === 'unsupported' && !activeRunaway(s)) || !okOf(s) ? ' dim' : ''}`}
-              onClick={() => toggle(s.id)}
+              aria-disabled={blocked.has(baseSkillId(s.id))} onClick={() => toggle(s.id)}
             >
               <div className="row1">
                 <SkillBadge skill={s} onActivate={() => toggle(s.id)} />
                 <span>
+                  {blocked.has(baseSkillId(s.id)) && <span className="badge off">已学上位</span>}
                   {s.rarity === 'uniqueHeir' && <span className="badge cn" title="继承固有:数值/持续时间与本体(大招)不同,智力增幅系数恒 1.0">继承</span>}
                   {s.rarity === 'evolved' && <span className="badge cn" title="进化技能:本体技能进化后的强化版,数值与发动条件以进化后为准">进化</span>}
                   {s.cnReleased === true && <span className="badge cn">国服</span>}

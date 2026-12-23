@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { activationRegions, inRegion, manualActivationRegions } from '@uma-race-sim/engine';
+import { minimumStartSeconds, activationRegions, inRegion, manualActivationRegions } from '@uma-race-sim/engine';
 import type { Course, Region, SimResult, SkillConfig } from '@uma-race-sim/engine';
 
 interface Props {
@@ -17,9 +17,10 @@ export function ActivationPosition({ course, skill, trajectory, meter, onChange 
   const { condition } = skill;
   const geometry = manualActivationRegions(skill, course);
   if (condition.kind === 'elapsedSec' && geometry.length === 0) return <div className="meta">按比赛时间发动</div>;
+  const seconds = minimumStartSeconds(condition);
   let spans = geometry;
-  if (condition.kind === 'elapsedSec') {
-    const first = trajectory.t.findIndex(time => time >= condition.seconds);
+  if (seconds > 0) {
+    const first = trajectory.t.findIndex(time => time >= seconds);
     const earliest = trajectory.x[first] ?? course.distance;
     spans = geometry.flatMap(([start, end]): Region[] => {
       const past = trajectory.x.findIndex(position => position >= end);
@@ -55,7 +56,7 @@ export function ActivationPosition({ course, skill, trajectory, meter, onChange 
   return (
     <div className="activation-position">
       <div className="meta">{spans.length > 0 ? '可选区间' : '固定位置'} {label} m</div>
-      {condition.kind === 'elapsedSec' && <div className="meta">至少开赛 {condition.seconds} 秒，按当前参考轨迹换算</div>}
+      {seconds > 0 && <div className="meta">至少开赛 {seconds} 秒，按当前参考轨迹换算</div>}
       {dynamic && <div className="meta">须已进入末脚</div>}
       {spans.length > 0 && (
         <div className="activation-position-controls">

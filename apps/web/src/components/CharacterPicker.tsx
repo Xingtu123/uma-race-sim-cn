@@ -1,6 +1,7 @@
+import { searchRows } from '../lib/search';
 import { useState } from 'react';
 import { gachaAvatarFor } from '../lib/characterMedia';
-import { CHARACTERS, characterSearchNames, findCharacter, matchesCharacterSearch, type CharacterCard } from '../lib/characters';
+import { CHARACTERS, characterSearchNames, findCharacter, type CharacterCard } from '../lib/characters';
 
 const avatars = import.meta.glob('../assets/character-avatars/*.png', {
   eager: true, query: '?inline', import: 'default',
@@ -16,7 +17,7 @@ export function CharacterPicker({ selectedId, onSelect, portrait, avatarOnly = f
   const [query, setQuery] = useState('');
   const [capacityError, setCapacityError] = useState(false);
   const selected = findCharacter(selectedId);
-  const matches = CHARACTERS.filter(card => matchesCharacterSearch(query, characterSearchNames(card)));
+  const matches = searchRows(CHARACTERS, query, characterSearchNames);
   const groups = new Map<string, CharacterCard[]>();
   for (const card of matches) {
     const cards = groups.get(card.characterKey) ?? [];

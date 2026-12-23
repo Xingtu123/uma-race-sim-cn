@@ -17,7 +17,7 @@ export interface SkillEntry extends SkillConfig {
 export const COURSES = coursesJson as unknown as Course[];
 export const RACE_RULES = raceRulesJson as unknown as Readonly<Record<string, RaceSkillRule>>;
 export const SKILLS = mergeAlternatives((skillsJson as unknown as SkillEntry[]).map(skill => withRaceEffects(skill, RACE_RULES[skill.id])));
-export const MAX_SELECTED_SKILLS = 30;
+export const MAX_SELECTED_SKILLS = 50;
 const skillById = new Map<string, SkillEntry>();
 for (const skill of SKILLS) {
   for (const branch of skill.alternatives ?? [skill]) skillById.set(branch.id, skill);
@@ -36,6 +36,10 @@ const STAT_LABEL: Record<string, string> = { speed: '速度', stamina: '耐力',
 
 /** 发动条件 → 中文短描述 */
 export function describeCondition(c: SkillConfig['condition']): string {
+  if ('minElapsedSec' in c && c.minElapsedSec) {
+    const { minElapsedSec, ...region } = c;
+    return '开赛' + minElapsedSec + 's后 · ' + describeCondition(region);
+  }
   const seg = SEGMENT_LABEL[c.kind];
   if (seg !== undefined && 'spurt' in c && c.spurt === true) {
     return `末脚内${seg}(末脚为动态起点)`;
@@ -146,7 +150,7 @@ export interface UiConfig {
   readonly stats: Stats;
   readonly tactic: Tactic;
   readonly runawayCompetition?: RunawayCompetition;
-  readonly runawayAptitude?: Aptitude;
+  readonly tacticAptitude?: Aptitude;
   readonly distanceAptitude: Aptitude;
   readonly surfaceAptitude: Aptitude;
   readonly motivation: Motivation;
@@ -172,7 +176,7 @@ export interface UiConfig {
 
 export const DEFAULT_CONFIG: UiConfig = {
   stats: { speed: 1700, stamina: 1200, power: 1300, guts: 1000, wisdom: 1200 },
-  tactic: 'senko',
+  tactic: 'senko', tacticAptitude: 'A',
   distanceAptitude: 'S',
   surfaceAptitude: 'A',
   motivation: 'best',
@@ -219,7 +223,7 @@ export function buildRunner(cfg: Omit<UiConfig, 'courseId'>): RunnerConfig {
     greenBonus: {},
     tactic: cfg.tactic,
     runawayCompetition: cfg.runawayCompetition,
-    runawayAptitude: cfg.runawayAptitude,
+    tacticAptitude: cfg.tacticAptitude,
     distanceAptitude: cfg.distanceAptitude,
     surfaceAptitude: cfg.surfaceAptitude,
     motivation: cfg.motivation,

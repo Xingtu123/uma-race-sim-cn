@@ -327,7 +327,7 @@ export function CaratPlanner(): JSX.Element {
 
   return <div className="carat-page">
     <header className="carat-hero">
-      <div><p>闪耀！优俊少女 · 简中服</p><h1>萝卜计算器</h1>
+      <div><p>闪耀！优俊少女 · 简中服</p><h1>萝卜计算</h1>
         <p>按卡池计算能攒多少萝卜，试算抽完后还能留下多少。</p></div>
       <button type="button" onClick={() => setPlan(newPlan())}>重置计划</button>
     </header>
